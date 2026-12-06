@@ -3,7 +3,7 @@ A mobile friendly tool for downloading videos from social media.
 The backend is a Golang server that will take a URL (YouTube, Reddit, Twitter, etc),
 download the video file, and return a URL to directly download the video. The video will be transcoded to produce a single mp4 file.
 
-This is built on [yt-dlp](https://github.com/yt-dlp/yt-dlp). yt-dlp will auto update every 12 hours to make sure it's running the latest nightly build.
+This is built on [yt-dlp](https://github.com/yt-dlp/yt-dlp). The container ships a checksum-verified release; media-roller updates yt-dlp to the latest nightly at startup and every 12 hours. Container builds do not call the nightly update API.
 
 Note: This was written to run on a home network and should not be exposed to public traffic. There's no auth.
 
