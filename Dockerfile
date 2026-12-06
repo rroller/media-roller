@@ -45,7 +45,8 @@ RUN curl -L https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp
     echo "e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256 /usr/local/bin/yt-dlp" | sha256sum -c - && \
     chmod a+rx /usr/local/bin/yt-dlp
 
-RUN yt-dlp --update --update-to nightly
+# Keep the checksum-verified release during builds to avoid unauthenticated
+# GitHub API rate limits. The app updates to nightly at startup and every 12 hours.
 
 # Sanity check
 RUN yt-dlp --version && \
