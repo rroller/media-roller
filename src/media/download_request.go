@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -114,29 +115,37 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 	return req, nil
 }
 
-// Compare the entire address. A matching host alone could still select a
-// different port or protocol. Keep credentials out of client URLs.
-func allowedProxy(address string) bool {
-	for entry := range strings.SplitSeq(os.Getenv("MR_ALLOWED_PROXIES"), ",") {
-		if strings.TrimSpace(entry) != address {
-			continue
-		}
-		u, err := url.Parse(address)
-		if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" ||
-			u.Fragment != "" || (u.Path != "" && u.Path != "/") {
-			return false
-		}
-		switch u.Scheme {
-		case "http", "https", "socks4", "socks4a", "socks5", "socks5h":
-			return true
-		}
+func validateProxyOverride(address string) error {
+	enabled, err := strconv.ParseBool(strings.TrimSpace(os.Getenv("MR_ALLOW_PROXY_OVERRIDE")))
+	if err != nil || !enabled {
+		return errors.New("per-request proxy overrides are disabled")
 	}
-	return false
+	invalid := errors.New("invalid proxy address")
+	if strings.HasPrefix(address, "-") || strings.IndexFunc(address, unicode.IsControl) >= 0 {
+		return invalid
+	}
+	// Older clients also pass host:port without an explicit scheme.
+	if !strings.Contains(address, "://") {
+		address = "http://" + address
+	}
+	u, err := url.Parse(address)
+	if err != nil || u.Hostname() == "" || u.RawQuery != "" || u.Fragment != "" ||
+		(u.Path != "" && u.Path != "/") {
+		return invalid
+	}
+	switch u.Scheme {
+	case "http", "https", "socks4", "socks4a", "socks5", "socks5h":
+		return nil
+	default:
+		return invalid
+	}
 }
 
 func (req downloadRequest) validate() error {
-	if req.proxy != "" && !allowedProxy(req.proxy) {
-		return errors.New("proxy is not approved by the server")
+	if req.proxy != "" {
+		if err := validateProxyOverride(req.proxy); err != nil {
+			return err
+		}
 	}
 	if !isValidId(req.id) {
 		return errors.New("invalid download ID")
@@ -161,14 +170,14 @@ func (req downloadRequest) validate() error {
 	return nil
 }
 
-func (req downloadRequest) downloaderArgs(cookieFile string) []string {
+func (req downloadRequest) downloaderArgs(cookieFile, proxy string) []string {
 	var args []string
 	if req.noCookies {
 		args = append(args, "--no-cookies")
 	} else if cookieFile != "" {
 		args = append(args, "--cookies", cookieFile)
 	}
-	if proxy := cmp.Or(req.proxy, strings.TrimSpace(os.Getenv("MR_PROXY"))); proxy != "" {
+	if proxy != "" {
 		args = append(args, "--proxy", proxy)
 	}
 	format := "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"

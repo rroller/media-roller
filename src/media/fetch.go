@@ -1,6 +1,7 @@
 package media
 
 import (
+	"cmp"
 	"crypto/md5"
 	"errors"
 	"fmt"
@@ -152,7 +153,8 @@ func downloadMedia(req downloadRequest) (string, error) {
 			return message, errors.New(message)
 		}
 	}
-	args := req.downloaderArgs(cookieFile)
+	proxy := cmp.Or(req.proxy, strings.TrimSpace(os.Getenv("MR_PROXY")))
+	args := req.downloaderArgs(cookieFile, proxy)
 	log.Info().Msgf("Downloading media %s", req.id)
 	cmd := exec.Command("yt-dlp", args...)
 
@@ -163,8 +165,9 @@ func downloadMedia(req downloadRequest) (string, error) {
 	var errStdout, errStderr error
 	stdout := io.MultiWriter(os.Stdout, &stdoutBuf)
 	stderr := io.MultiWriter(os.Stderr, &stderrBuf)
-	if cookieFile != "" {
-		// Downloader diagnostics can contain cookie values, especially for malformed files.
+	proxyCredentials := strings.Contains(proxy, "@")
+	if cookieFile != "" || proxyCredentials {
+		// Downloader diagnostics can include cookies or proxy credentials.
 		stdout, stderr = io.Discard, io.Discard
 	}
 
@@ -191,6 +194,9 @@ func downloadMedia(req downloadRequest) (string, error) {
 		if cookieFile != "" {
 			message := "download failed with cookies. Check that cookies.txt is writable and contains a valid, fresh cookie export, or remove it to retry without cookies"
 			return message, errors.New(message)
+		}
+		if proxyCredentials {
+			return "download failed while using an authenticated proxy", err
 		}
 		return strings.TrimSpace(stderrBuf.String()), err
 	} else if errStdout != nil {

@@ -21,7 +21,7 @@ func stubDownloader(t *testing.T) string {
 	t.Setenv("PATH", dir)
 	t.Setenv("MR_COOKIES_DIR", dir)
 	t.Setenv("MR_PROXY", "")
-	t.Setenv("MR_ALLOWED_PROXIES", "")
+	t.Setenv("MR_ALLOW_PROXY_OVERRIDE", "")
 	if err := os.WriteFile(filepath.Join(dir, "yt-dlp"), []byte("#!/bin/sh\nprintf '%s\\000' \"$@\" > \"$TEST_ARGUMENTS\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestSharedURLsAndPreset(t *testing.T) {
 		if err != nil || req.mediaURL != expected || !req.ios || req.id != GetMD5Hash(strings.TrimPrefix(input, "Shared video\n"), map[string]string{"preset": "ios"}) {
 			t.Fatalf("unexpected request for %q: %+v, %v", input, req, err)
 		}
-		args := req.downloaderArgs("")
+		args := req.downloaderArgs("", "")
 		if args[0] != "--format" || !strings.Contains(args[1], "avc1") || slices.Contains(args, "preset") {
 			t.Fatalf("incorrect iOS preset: %q", args)
 		}
@@ -163,36 +163,60 @@ func TestDownloaderArguments(t *testing.T) {
 
 func TestProxySelection(t *testing.T) {
 	capture := stubDownloader(t)
-	const approved = "http://proxy.example:8080"
-	const query = "url=https://example.com&--proxy="
-	t.Setenv("MR_PROXY", "http://default.example:8080")
-	if _, err := parseDownloadRequest(query + approved); err == nil {
-		t.Fatal("accepted proxy without explicit approval")
+	const server = "http://default.example:8080"
+	const query = "url=https://example.com"
+	const override = "&--proxy="
+	t.Setenv("MR_PROXY", server)
+	for _, setting := range []string{"", "false", "0", "invalid"} {
+		t.Setenv("MR_ALLOW_PROXY_OVERRIDE", setting)
+		if _, err := parseDownloadRequest(query + override + "http://proxy.example:8080"); err == nil {
+			t.Fatalf("accepted proxy override with setting %q", setting)
+		}
 	}
-	t.Setenv("MR_ALLOWED_PROXIES", "socks5://proxy.example:1080, "+approved+",http://user:secret@example.com")
-	for _, address := range []string{"", "http://proxy.example:80", "https://proxy.example:8080", "http://proxy.example:8080@other.example", approved + "/other", "http://user:secret@example.com"} {
-		if _, err := parseDownloadRequest(query + url.QueryEscape(address)); err == nil {
+	for _, tc := range []struct{ setting, address, want string }{
+		{"false", "", server},
+		{"true", "", server},
+		{"true", "http://proxy.example:8080", "http://proxy.example:8080"},
+		{"1", "socks5://user:pass@proxy.example:1080/", "socks5://user:pass@proxy.example:1080/"},
+		{"true", "proxy.example:8080", "proxy.example:8080"},
+	} {
+		t.Setenv("MR_ALLOW_PROXY_OVERRIDE", tc.setting)
+		raw := query
+		if tc.address != "" {
+			raw += override + url.QueryEscape(tc.address)
+		}
+		req, err := parseDownloadRequest(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := downloadMedia(req); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(capture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		args := strings.Split(string(data), "\x00")
+		if len(args) < 2 || args[0] != "--proxy" || args[1] != tc.want || slices.Contains(args[2:], "--proxy") {
+			t.Fatal("expected exactly one proxy with correct precedence")
+		}
+		if tc.address != "" {
+			t.Setenv("MR_ALLOW_PROXY_OVERRIDE", "false")
+			if _, err := downloadMedia(req); err == nil {
+				t.Fatal("proxy setting was not checked before execution")
+			}
+		}
+	}
+	t.Setenv("MR_ALLOW_PROXY_OVERRIDE", "true")
+	for _, address := range []string{"", "--exec", " --output", "file:///tmp/path", "http://", "example.com\n", "http://example.com/path"} {
+		if _, err := parseDownloadRequest(query + override + url.QueryEscape(address)); err == nil {
 			t.Fatalf("accepted invalid proxy %q", address)
 		}
 	}
-	req, err := parseDownloadRequest(query + url.QueryEscape(approved))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := downloadMedia(req); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(capture)
-	if err != nil {
-		t.Fatal(err)
-	}
-	args := strings.Split(string(data), "\x00")
-	if len(args) < 2 || args[0] != "--proxy" || args[1] != approved || slices.Contains(args[2:], "--proxy") {
-		t.Fatalf("expected exactly one approved proxy: %q", args)
-	}
-	t.Setenv("MR_ALLOWED_PROXIES", "")
-	if _, err := downloadMedia(req); err == nil {
-		t.Fatal("proxy approval was not checked before execution")
+	for _, extra := range []string{"&--proxy=http://other.example", "&--exec=value", "&--output=value", "&--cookies=value"} {
+		if _, err := parseDownloadRequest(query + override + "http://proxy.example" + extra); err == nil {
+			t.Fatalf("enabling proxy overrides also allowed %q", extra)
+		}
 	}
 }
 
@@ -219,5 +243,38 @@ func TestExistingDownloads(t *testing.T) {
 	}
 	if _, err := os.Stat(capture); !os.IsNotExist(err) {
 		t.Fatal("cached media was downloaded again")
+	}
+}
+
+func TestProxyOverrideHTTP(t *testing.T) {
+	capture := stubDownloader(t)
+	t.Setenv("MR_ALLOW_PROXY_OVERRIDE", "true")
+	const proxy = "http://proxy.example:3128"
+	for path, handler := range map[string]http.HandlerFunc{"/fetch": FetchMedia, "/api/download": FetchMediaApi} {
+		query := url.Values{"url": {"https://example.com/video"}, "--proxy": {proxy}}
+		r := httptest.NewRequest(http.MethodGet, path+"?"+query.Encode(), nil)
+		handler(httptest.NewRecorder(), r)
+		data, err := os.ReadFile(capture)
+		if err != nil || !strings.HasPrefix(string(data), "--proxy\x00"+proxy+"\x00") {
+			t.Fatalf("%s did not forward the enabled proxy override: %v", path, err)
+		}
+		if err := os.Remove(capture); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestProxyCredentialsHiddenOnFailure(t *testing.T) {
+	capture := stubDownloader(t)
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" >&2\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(filepath.Dir(capture), "yt-dlp"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MR_ALLOW_PROXY_OVERRIDE", "true")
+	query := url.Values{"url": {"https://example.com/video"}, "--proxy": {"http://user:test-secret@proxy.example:8080"}}
+	w := httptest.NewRecorder()
+	FetchMedia(w, httptest.NewRequest(http.MethodGet, "/fetch?"+query.Encode(), nil))
+	if strings.Contains(w.Body.String(), "test-secret") || !strings.Contains(w.Body.String(), "authenticated proxy") {
+		t.Fatal("expected a generic proxy error without credentials")
 	}
 }

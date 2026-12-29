@@ -36,7 +36,7 @@ The files are saved to the /download directory which you can mount as needed.
 ## Environment variables
 * `MR_DOWNLOAD_DIR` where videos are saved. Defaults to `/download`
 * `MR_PROXY` sets the default proxy for yt-dlp. Defaults to empty.
-* `MR_ALLOWED_PROXIES` lists the proxy addresses clients may select with `--proxy`, separated by commas. Defaults to empty, which disables per-request proxy selection.
+* `MR_ALLOW_PROXY_OVERRIDE` lets clients set `--proxy` per download. Defaults to `false`. Read the [proxy warning](#proxies) before enabling it.
 * `MR_MEDIA_LIST_ENABLED` controls the Downloads library on the home page. Defaults to `true`; set to `false` to hide it.
 * `MR_COOKIES_DIR` is the directory containing `cookies.txt`. Defaults to `cookies` (`/app/cookies` in Docker).
 
@@ -74,19 +74,34 @@ parameter and configure the export on the server with `MR_COOKIES_DIR`.
 
 ## Proxies
 
-Set `MR_PROXY` on the server to route downloads through a default proxy.
-Clients that omit `--proxy` keep using this setting. If your clients already
-pass `--proxy`, add their trusted addresses to `MR_ALLOWED_PROXIES` before
-upgrading. For example, the following configuration allows two choices.
+Set `MR_PROXY` on the server to use a default proxy. This works with
+per-request overrides disabled. By default, both `/fetch` and `/api/download`
+return HTTP 400 if the request includes `--proxy`.
 
-```sh
-MR_ALLOWED_PROXIES="http://proxy.home:8080,socks5://proxy.home:1080"
+> [!WARNING]
+> Enabling proxy overrides lets **anyone who can reach media-roller** route
+> downloads through a proxy of their choice, bypassing `MR_PROXY`. The app
+> has no authentication. A browser can also send a request from another site.
+> A proxy can see destination hosts and read or change unencrypted HTTP
+> traffic, including cookies sent over HTTP. Enable this only if you trust
+> all clients and restrict access to the service. Keep proxy passwords out
+> of request URLs, which can appear in logs and browser history.
+
+To restore per-request proxy selection for existing clients, set
+`MR_ALLOW_PROXY_OVERRIDE=true` in the server environment and restart
+media-roller. In Docker, add `-e MR_ALLOW_PROXY_OVERRIDE=true` when creating
+the container. In Unraid, add a variable with that name and value and click
+**Apply**.
+
+The client can keep its existing `--proxy` parameter. For example, this request
+uses `http://proxy.home:8080` for one download.
+
+```
+/api/download?url=https%3A%2F%2Fexample.com%2Fvideo&--proxy=http%3A%2F%2Fproxy.home%3A8080
 ```
 
-A client can then request
-`/api/download?url=https%3A%2F%2Fexample.com%2Fvideo&--proxy=http%3A%2F%2Fproxy.home%3A8080`.
-The decoded address must match a listed address exactly. Keep credentials out
-of request URLs. Use the server's `MR_PROXY` for a proxy that needs credentials.
+Requests without `--proxy` still use `MR_PROXY` if configured. Enabling
+overrides does not enable other downloader options.
 
 # Daily dependency updates
 
@@ -141,7 +156,7 @@ especially `&` and `+` inside links or format expressions.
 | Audio | `--extract-audio` or `-x`, `--audio-format` (e.g. `mp3`), `--audio-quality` (0–10 or a bitrate like `192K`) |
 | Playlist | `--no-playlist`, `--playlist-items` or `-I` |
 | Metadata | `--embed-metadata` or `--add-metadata`, `--embed-thumbnail` |
-| Server settings | `--no-cookies`, [approved proxies](#proxies) via `--proxy` |
+| Server settings | `--no-cookies`, [optional proxy override](#proxies) via `--proxy` |
 
 Pass switches without a value. For example, an MP3 request looks like this.
 
