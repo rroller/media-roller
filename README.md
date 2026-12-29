@@ -35,7 +35,8 @@ The files are saved to the /download directory which you can mount as needed.
 
 ## Environment variables
 * `MR_DOWNLOAD_DIR` where videos are saved. Defaults to `/download`
-* `MR_PROXY` will pass the value to yt-dlp witht he `--proxy` argument. Defaults to empty
+* `MR_PROXY` sets the default proxy for yt-dlp. Defaults to empty.
+* `MR_ALLOW_PROXY_OVERRIDE` lets clients set `--proxy` per download. Defaults to `false`. Read the [proxy warning](#proxies) before enabling it.
 * `MR_MEDIA_LIST_ENABLED` controls the Downloads library on the home page. Defaults to `true`; set to `false` to hide it.
 * `MR_COOKIES_DIR` is the directory containing `cookies.txt`. Defaults to `cookies` (`/app/cookies` in Docker).
 
@@ -67,8 +68,40 @@ updates its cookie jar. Keep this directory outside the download and static
 folders. The default cookie directory and `*cookies*.txt` exports are excluded
 from Git and Docker build contexts.
 
-Existing explicit yt-dlp options such as `--cookies`, `--no-cookies`, and
-`--cookies-from-browser` take precedence over the configured file.
+Clients can omit the server cookie file for one download with `--no-cookies`.
+If your shortcut passes `--cookies` or `--cookies-from-browser`, remove that
+parameter and configure the export on the server with `MR_COOKIES_DIR`.
+
+## Proxies
+
+Set `MR_PROXY` on the server to use a default proxy. This works with
+per-request overrides disabled. By default, both `/fetch` and `/api/download`
+return HTTP 400 if the request includes `--proxy`.
+
+> [!WARNING]
+> Enabling proxy overrides lets **anyone who can reach media-roller** route
+> downloads through a proxy of their choice, bypassing `MR_PROXY`. The app
+> has no authentication. A browser can also send a request from another site.
+> A proxy can see destination hosts and read or change unencrypted HTTP
+> traffic, including cookies sent over HTTP. Enable this only if you trust
+> all clients and restrict access to the service. Keep proxy passwords out
+> of request URLs, which can appear in logs and browser history.
+
+To restore per-request proxy selection for existing clients, set
+`MR_ALLOW_PROXY_OVERRIDE=true` in the server environment and restart
+media-roller. In Docker, add `-e MR_ALLOW_PROXY_OVERRIDE=true` when creating
+the container. In Unraid, add a variable with that name and value and click
+**Apply**.
+
+The client can keep its existing `--proxy` parameter. For example, this request
+uses `http://proxy.home:8080` for one download.
+
+```
+/api/download?url=https%3A%2F%2Fexample.com%2Fvideo&--proxy=http%3A%2F%2Fproxy.home%3A8080
+```
+
+Requests without `--proxy` still use `MR_PROXY` if configured. Enabling
+overrides does not enable other downloader options.
 
 # Daily dependency updates
 
@@ -108,6 +141,34 @@ For iOS Photos-compatible output, add `preset=ios`:
 
 The iOS preset returns an MP4 encoded with H.264 video and AAC audio so the
 Shortcuts app can save downloaded videos directly to Photos.
+
+## Supported download options
+
+Both `/fetch` and `/api/download` accept HTTP and HTTPS URLs, including links
+in shared text. Bare domain names default to HTTPS. URL-encode each value,
+especially `&` and `+` inside links or format expressions.
+
+| Purpose | Query parameters |
+| --- | --- |
+| iPhone compatibility | `preset=ios` |
+| Format and sort order | `--format` or `-f`, `--format-sort` or `-S` |
+| Conversion | `--merge-output-format` (e.g. `mp4/mkv`), `--recode-video` (one format) |
+| Audio | `--extract-audio` or `-x`, `--audio-format` (e.g. `mp3`), `--audio-quality` (0–10 or a bitrate like `192K`) |
+| Playlist | `--no-playlist`, `--playlist-items` or `-I` |
+| Metadata | `--embed-metadata` or `--add-metadata`, `--embed-thumbnail` |
+| Server settings | `--no-cookies`, [optional proxy override](#proxies) via `--proxy` |
+
+Pass switches without a value. For example, an MP3 request looks like this.
+
+```
+/api/download?url=https%3A%2F%2Fexample.com%2Fvideo&-x&--audio-format=mp3
+```
+
+**Upgrading existing clients** — Only the options above are accepted. Other
+dash-prefixed options, duplicate download parameters (including short and long
+forms together), and missing option values return HTTP 400. Remove command
+hooks, configuration file options and output paths from client requests.
+Set the download directory on the server with `MR_DOWNLOAD_DIR` instead.
 
 Create a bookmarklet, allowing one click downloads (From a PC):
 

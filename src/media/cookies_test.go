@@ -24,7 +24,7 @@ func TestConfiguredCookieFile(t *testing.T) {
 			if err := os.MkdirAll(cookieDir, 0700); err != nil {
 				t.Fatal(err)
 			}
-			if path, err := configuredCookieFile(nil); path != "" || err != nil {
+			if path, err := configuredCookieFile(); path != "" || err != nil {
 				t.Fatalf("absent cookie file should be optional: %q %v", path, err)
 			}
 			filename, err := filepath.Abs(filepath.Join(cookieDir, "cookies.txt"))
@@ -34,13 +34,8 @@ func TestConfiguredCookieFile(t *testing.T) {
 			if err := os.WriteFile(filename, []byte(testCookies), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if path, err := configuredCookieFile(nil); path != filename || err != nil {
+			if path, err := configuredCookieFile(); path != filename || err != nil {
 				t.Fatalf("expected configured file %q, got %q: %v", filename, path, err)
-			}
-			for _, option := range []string{"--cookies", "--no-cookies", "--cookies-from-browser"} {
-				if path, err := configuredCookieFile(map[string]string{option: ""}); path != "" || err != nil {
-					t.Fatalf("explicit %s must override the configured file: %q %v", option, path, err)
-				}
 			}
 		})
 	}
@@ -52,7 +47,7 @@ func TestCookieDirectoryRejected(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "cookies.txt"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := configuredCookieFile(nil); err == nil {
+	if _, err := configuredCookieFile(); err == nil {
 		t.Fatal("a directory named cookies.txt should be rejected")
 	}
 }
@@ -80,7 +75,11 @@ func TestDownloadUsesConfiguredCookies(t *testing.T) {
 	for _, exitCode := range []string{"0", "1"} {
 		t.Run(exitCode, func(t *testing.T) {
 			t.Setenv("TEST_EXIT_CODE", exitCode)
-			_, message, err := downloadMedia("https://tiktok.com/@user/video/123", nil)
+			req, err := parseDownloadRequest("url=https://tiktok.com/@user/video/123")
+			if err != nil {
+				t.Fatal(err)
+			}
+			message, err := downloadMedia(req)
 			if (err != nil) != (exitCode == "1") {
 				t.Fatalf("unexpected download result: %v", err)
 			}
@@ -99,17 +98,6 @@ func TestDownloadUsesConfiguredCookies(t *testing.T) {
 				t.Fatalf("download removed the configured cookie file: %v", err)
 			}
 		})
-	}
-}
-
-func TestGetUrlIncludesPreset(t *testing.T) {
-	r := httptest.NewRequest(http.MethodGet, "/api/download?preset=ios&url=https://example.com/video", nil)
-	url, args := getUrl(r)
-	if url != "https://example.com/video" {
-		t.Fatalf("unexpected url: %q", url)
-	}
-	if args["preset"] != "ios" {
-		t.Fatalf("expected preset=ios, got %q", args["preset"])
 	}
 }
 
