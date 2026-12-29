@@ -119,7 +119,7 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 func validateProxyOverride(address string) error {
 	enabled, err := strconv.ParseBool(strings.TrimSpace(os.Getenv("MR_ALLOW_PROXY_OVERRIDE")))
 	if err != nil || !enabled {
-		return errors.New("--proxy is disabled by the server")
+		return errors.New("--proxy is disabled by the server. To enable it, set MR_ALLOW_PROXY_OVERRIDE=true on the server and restart media-roller")
 	}
 	invalid := errors.New("invalid proxy address for --proxy")
 	if strings.HasPrefix(address, "-") || strings.IndexFunc(address, unicode.IsControl) >= 0 {

@@ -248,11 +248,20 @@ func TestExistingDownloads(t *testing.T) {
 
 func TestProxyOverrideHTTP(t *testing.T) {
 	capture := stubDownloader(t)
-	t.Setenv("MR_ALLOW_PROXY_OVERRIDE", "true")
 	const proxy = "http://proxy.example:3128"
 	for path, handler := range map[string]http.HandlerFunc{"/fetch": FetchMedia, "/api/download": FetchMediaApi} {
 		query := url.Values{"url": {"https://example.com/video"}, "--proxy": {proxy}}
 		r := httptest.NewRequest(http.MethodGet, path+"?"+query.Encode(), nil)
+		t.Setenv("MR_ALLOW_PROXY_OVERRIDE", "false")
+		w := httptest.NewRecorder()
+		handler(w, r)
+		message := w.Body.String()
+		if w.Code != http.StatusBadRequest || !strings.Contains(message, "MR_ALLOW_PROXY_OVERRIDE=true") ||
+			!strings.Contains(message, "restart media-roller") || strings.Contains(message, proxy) {
+			t.Fatalf("%s should explain how to enable --proxy, got %d %q", path, w.Code, message)
+		}
+
+		t.Setenv("MR_ALLOW_PROXY_OVERRIDE", "true")
 		handler(httptest.NewRecorder(), r)
 		data, err := os.ReadFile(capture)
 		if err != nil || !strings.HasPrefix(string(data), "--proxy\x00"+proxy+"\x00") {
