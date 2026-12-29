@@ -24,7 +24,7 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
 
-      - name: Resolve latest stable Go, yt-dlp, and Alpine images
+      - name: Resolve latest stable tool and container versions
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -56,6 +56,13 @@ jobs:
           go build -o "$RUNNER_TEMP/media-roller" ./src
           git diff --check
 
+      - name: Run the selected golangci-lint version
+        if: steps.changes.outputs.changed == 'true'
+        uses: golangci/golangci-lint-action@v10
+        with:
+          version-file: .tool-versions
+          args: --timeout=5m
+
       - uses: docker/setup-qemu-action@v3
         if: steps.changes.outputs.changed == 'true'
         with:
@@ -79,15 +86,15 @@ jobs:
         with:
           branch: automation/daily-dependencies
           delete-branch: true
-          commit-message: Update Go, yt-dlp, Go modules, and Alpine
-          title: Update Go, yt-dlp, Go modules, and Alpine
+          commit-message: Update application and development dependencies
+          title: Update application and development dependencies
           body: |
-            Daily updates to the latest stable Go and yt-dlp releases, available
-            Go module upgrades, and the latest Alpine variants published for
-            the pinned Go and Python versions on amd64 and arm64.
+            Daily updates to stable Go, Python, yt-dlp, FFmpeg, and golangci-lint
+            releases, available Go module upgrades, and compatible Alpine images
+            published for both amd64 and arm64.
 
             The yt-dlp download checksum was verified against the release checksum file.
-            Go tests, the application build, and both container platform builds passed.
+            Go tests, golangci-lint, the application build, and both container platform builds passed.
             The existing yt-dlp nightly auto-update behavior is preserved.
           add-paths: |
             Dockerfile
