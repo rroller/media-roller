@@ -13,7 +13,7 @@ RUN go mod download
 RUN go build -x -o media-roller ./src
 
 # yt-dlp needs python
-FROM python:3.15.2-alpine3.25
+FROM python:3.15.3-alpine3.25
 
 # This is where the downloaded files will be saved in the container.
 ENV MR_DOWNLOAD_DIR="/download"
@@ -29,8 +29,8 @@ RUN apk add --update --no-cache \
 
 # https://hub.docker.com/r/mwader/static-ffmpeg/tags
 # https://github.com/wader/static-ffmpeg
-COPY --from=mwader/static-ffmpeg:9.0.2-1 /ffmpeg  /usr/local/bin/
-COPY --from=mwader/static-ffmpeg:9.0.2-1 /ffprobe /usr/local/bin/
+COPY --from=mwader/static-ffmpeg:9.1-1 /ffmpeg /usr/local/bin/
+COPY --from=mwader/static-ffmpeg:9.1-1 /ffprobe /usr/local/bin/
 COPY --from=builder /app/media-roller /app/media-roller
 COPY templates /app/templates
 COPY static /app/static

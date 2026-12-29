@@ -74,16 +74,24 @@ Existing explicit yt-dlp options such as `--cookies`, `--no-cookies`, and
 
 The **Daily dependency updates** GitHub Actions workflow runs daily at 10:23 UTC
 and can also be started manually from the Actions tab. It opens or refreshes a
-single PR with stable Go and yt-dlp releases, Go module upgrades, and the newest
-Alpine image variants available for the pinned Go and Python versions on both
-amd64 and arm64. Python and FFmpeg version upgrades remain manual.
+single PR with stable Go, Python, yt-dlp, FFmpeg, and golangci-lint releases,
+Go module upgrades, and the newest compatible Alpine image variants available
+for both amd64 and arm64. Prereleases and image tags missing either architecture
+are excluded, and the updater refuses version downgrades.
 
-Before opening the PR, it verifies the yt-dlp checksum, runs the Go tests and
-application build, and builds both container platforms without publishing.
+Before opening the PR, it verifies the yt-dlp checksum, runs Go tests,
+golangci-lint, and the application build, and builds both container platforms
+without publishing.
 Updates are merged through normal PR review. The workflow requires the repository
 setting **Actions → General → Workflow permissions → Allow GitHub Actions to
 create and approve pull requests**. Its schedule becomes active after the workflow
 is merged into the default branch.
+
+The **CI** workflow runs on pull requests and pushes to `master`. It runs the
+updater tests, Go tests, golangci-lint, and the application build, then builds
+the container separately for amd64 and arm64 without publishing images.
+PRs created with the daily workflow's `GITHUB_TOKEN` do not trigger another CI
+run; that workflow performs the same validation before opening the PR.
 
 # API
 To download a video directly, use the API endpoint:

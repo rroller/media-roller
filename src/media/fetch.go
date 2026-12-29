@@ -176,7 +176,7 @@ func getMediaResults(inputUrl string, args map[string]string) ([]Media, string, 
 func downloadMedia(url string, requestArgs map[string]string) (string, string, error) {
 	cookieFile, cookieErr := configuredCookieFile(requestArgs)
 	if cookieErr != nil {
-		message := "Unable to access cookies.txt in MR_COOKIES_DIR. Check the file and directory permissions."
+		message := "unable to access cookies.txt in MR_COOKIES_DIR. Check the file and directory permissions"
 		return "", message, errors.New(message)
 	}
 	preset := strings.ToLower(strings.TrimSpace(requestArgs["preset"]))
@@ -248,8 +248,8 @@ func downloadMedia(url string, requestArgs map[string]string) (string, string, e
 	stderrIn, _ := cmd.StderrPipe()
 
 	var errStdout, errStderr error
-	var stdout io.Writer = io.MultiWriter(os.Stdout, &stdoutBuf)
-	var stderr io.Writer = io.MultiWriter(os.Stderr, &stderrBuf)
+	stdout := io.MultiWriter(os.Stdout, &stdoutBuf)
+	stderr := io.MultiWriter(os.Stderr, &stderrBuf)
 	if cookieFile != "" {
 		// Downloader diagnostics can contain cookie values, especially for malformed files.
 		stdout, stderr = io.Discard, io.Discard
@@ -276,7 +276,7 @@ func downloadMedia(url string, requestArgs map[string]string) (string, string, e
 	if err != nil {
 		log.Error().Err(err).Msgf("cmd.Run() failed with %s", err)
 		if cookieFile != "" {
-			message := "Download failed with cookies. Check that cookies.txt is writable and contains a valid, fresh cookie export, or remove it to retry without cookies."
+			message := "download failed with cookies. Check that cookies.txt is writable and contains a valid, fresh cookie export, or remove it to retry without cookies"
 			return "", message, errors.New(message)
 		}
 		return "", strings.TrimSpace(stderrBuf.String()), err
