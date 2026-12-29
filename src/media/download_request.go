@@ -66,11 +66,14 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 	// Keep the original option spellings in the cache key for existing clients.
 	cacheArgs := make(map[string]string)
 	for key, values := range query {
-		if key != "url" && key != "preset" && !strings.HasPrefix(key, "-") {
+		if key != "url" && key != "preset" && fields[key] == nil && switches[key] == nil {
+			if strings.HasPrefix(key, "-") {
+				return downloadRequest{}, errors.New("unsupported download option")
+			}
 			continue // Older clients may include unrelated query parameters.
 		}
 		if len(values) != 1 {
-			return downloadRequest{}, errors.New("duplicate download parameter")
+			return downloadRequest{}, errors.New("duplicate download parameter " + key)
 		}
 		value := values[0]
 		switch {
@@ -92,16 +95,14 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 			req.ios = true
 		case fields[key] != nil:
 			if *fields[key] != "" || strings.TrimSpace(value) == "" {
-				return downloadRequest{}, errors.New("duplicate or empty download option")
+				return downloadRequest{}, errors.New("duplicate or empty download option " + key)
 			}
 			*fields[key] = value
 		case switches[key] != nil:
 			if *switches[key] || value != "" {
-				return downloadRequest{}, errors.New("download switches must appear once without a value")
+				return downloadRequest{}, errors.New(key + " must appear once without a value")
 			}
 			*switches[key] = true
-		default:
-			return downloadRequest{}, errors.New("unsupported download option")
 		}
 		cacheArgs[key] = value
 	}
@@ -118,9 +119,9 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 func validateProxyOverride(address string) error {
 	enabled, err := strconv.ParseBool(strings.TrimSpace(os.Getenv("MR_ALLOW_PROXY_OVERRIDE")))
 	if err != nil || !enabled {
-		return errors.New("per-request proxy overrides are disabled")
+		return errors.New("--proxy is disabled by the server")
 	}
-	invalid := errors.New("invalid proxy address")
+	invalid := errors.New("invalid proxy address for --proxy")
 	if strings.HasPrefix(address, "-") || strings.IndexFunc(address, unicode.IsControl) >= 0 {
 		return invalid
 	}
@@ -155,19 +156,28 @@ func (req downloadRequest) validate() error {
 		parsed.Hostname() == "" || parsed.User != nil || strings.IndexFunc(req.mediaURL, unicode.IsControl) >= 0 {
 		return errors.New("a valid HTTP or HTTPS media URL is required")
 	}
-	for _, value := range []string{req.format, req.formatSort} {
-		if len(value) > 4096 || strings.HasPrefix(strings.TrimSpace(value), "-") || strings.IndexFunc(value, unicode.IsControl) >= 0 {
-			return errors.New("invalid download format or sort order")
-		}
-	}
-	if (req.mergeFormat != "" && (len(req.mergeFormat) > 128 || !mergeFormats.MatchString(req.mergeFormat))) ||
-		(req.recodeVideo != "" && !videoFormats.MatchString(req.recodeVideo)) ||
-		(req.audioFormat != "" && !audioFormats.MatchString(req.audioFormat)) ||
-		(req.audioQuality != "" && !audioQualities.MatchString(req.audioQuality)) ||
-		(req.playlistItems != "" && (len(req.playlistItems) > 4096 || !playlistSelection.MatchString(req.playlistItems))) {
-		return errors.New("invalid download option value")
+	// Name the option without returning client values or credentials.
+	switch {
+	case invalidFormatValue(req.format):
+		return errors.New("invalid value for --format (-f)")
+	case invalidFormatValue(req.formatSort):
+		return errors.New("invalid value for --format-sort (-S)")
+	case req.mergeFormat != "" && (len(req.mergeFormat) > 128 || !mergeFormats.MatchString(req.mergeFormat)):
+		return errors.New("invalid value for --merge-output-format, expected containers such as mp4/mkv")
+	case req.recodeVideo != "" && !videoFormats.MatchString(req.recodeVideo):
+		return errors.New("invalid value for --recode-video, expected one format such as mp4")
+	case req.audioFormat != "" && !audioFormats.MatchString(req.audioFormat):
+		return errors.New("invalid value for --audio-format, expected one format such as mp3")
+	case req.audioQuality != "" && !audioQualities.MatchString(req.audioQuality):
+		return errors.New("invalid value for --audio-quality, expected 0 to 10 or a bitrate such as 192K")
+	case req.playlistItems != "" && (len(req.playlistItems) > 4096 || !playlistSelection.MatchString(req.playlistItems)):
+		return errors.New("invalid value for --playlist-items (-I), expected indices or ranges such as 1:3,7")
 	}
 	return nil
+}
+
+func invalidFormatValue(value string) bool {
+	return len(value) > 4096 || strings.HasPrefix(strings.TrimSpace(value), "-") || strings.IndexFunc(value, unicode.IsControl) >= 0
 }
 
 func (req downloadRequest) downloaderArgs(cookieFile, proxy string) []string {

@@ -278,3 +278,22 @@ func TestProxyCredentialsHiddenOnFailure(t *testing.T) {
 		t.Fatal("expected a generic proxy error without credentials")
 	}
 }
+
+func TestBadOptionErrorsNameOnlyTheOption(t *testing.T) {
+	stubDownloader(t)
+	t.Setenv("MR_ALLOW_PROXY_OVERRIDE", "true")
+	for _, option := range []string{
+		"--merge-output-format", "--recode-video", "--audio-format", "--audio-quality",
+		"--playlist-items", "-I", "--format", "-f", "--format-sort", "-S", "--proxy", "-x",
+	} {
+		query := url.Values{"url": {"https://example.com/video"}, option: {"--private-value"}}
+		for path, handler := range map[string]http.HandlerFunc{"/fetch": FetchMedia, "/api/download": FetchMediaApi} {
+			w := httptest.NewRecorder()
+			handler(w, httptest.NewRequest(http.MethodGet, path+"?"+query.Encode(), nil))
+			message := w.Body.String()
+			if w.Code != http.StatusBadRequest || !strings.Contains(message, option) || strings.Contains(message, "private-value") {
+				t.Errorf("%s should name %s without exposing its value, got %d %q", path, option, w.Code, message)
+			}
+		}
+	}
+}
