@@ -9,7 +9,6 @@ import (
 	"html/template"
 	"media-roller/templates"
 	"net/http"
-	"net/url"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -79,15 +78,15 @@ func DeleteMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 func FetchMedia(w http.ResponseWriter, r *http.Request) {
-	url, args, validationErr := getUrl(r)
+	req, validationErr := parseDownloadRequest(r.URL.RawQuery)
 	if validationErr != nil {
 		http.Error(w, validationErr.Error(), http.StatusBadRequest)
 		return
 	}
 
-	media, ytdlpErrorMessage, err := getMediaResults(url, args)
+	media, ytdlpErrorMessage, err := getMediaResults(req)
 	data := map[string]any{
-		"url":          url,
+		"url":          req.mediaURL,
 		"media":        media,
 		"error":        ytdlpErrorMessage,
 		"ytDlpVersion": CachedYtDlpVersion,
@@ -104,12 +103,12 @@ func FetchMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 func FetchMediaApi(w http.ResponseWriter, r *http.Request) {
-	url, args, validationErr := getUrl(r)
+	req, validationErr := parseDownloadRequest(r.URL.RawQuery)
 	if validationErr != nil {
 		http.Error(w, validationErr.Error(), http.StatusBadRequest)
 		return
 	}
-	medias, _, err := getMediaResults(url, args)
+	medias, _, err := getMediaResults(req)
 	if err != nil {
 		log.Error().Msgf("error getting media results: %v", err)
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -125,133 +124,36 @@ func FetchMediaApi(w http.ResponseWriter, r *http.Request) {
 	streamFileToClientById(w, r, medias[0].Id)
 }
 
-func getUrl(r *http.Request) (string, map[string]string, error) {
-	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil {
-		return "", nil, errors.New("invalid download query")
+func getMediaResults(req downloadRequest) ([]Media, string, error) {
+	if !isValidId(req.id) {
+		return nil, "", errors.New("invalid download ID")
 	}
-	args := make(map[string]string)
-	for key, values := range query {
-		if key == "url" || key == "preset" || strings.HasPrefix(key, "-") {
-			if len(values) != 1 {
-				return "", nil, errors.New("duplicate download parameter")
-			}
-			if key != "url" {
-				args[key] = values[0]
-			}
-		}
+	medias, err := getAllFilesForId(req.id)
+	if err != nil || len(medias) != 0 {
+		return medias, "", err
 	}
-	mediaURL, err := validateDownloadRequest(query.Get("url"), args)
-	return mediaURL, args, err
+	if message, err := downloadMedia(req); err != nil {
+		return nil, message, err
+	}
+	medias, err = getAllFilesForId(req.id)
+	return medias, "", err
 }
 
-func getMediaResults(inputUrl string, args map[string]string) ([]Media, string, error) {
-	url, validationErr := validateDownloadRequest(inputUrl, args)
-	if validationErr != nil {
-		return nil, validationErr.Error(), validationErr
+func downloadMedia(req downloadRequest) (string, error) {
+	if err := req.validate(); err != nil {
+		return err.Error(), err
 	}
-	log.Info().Msgf("Got input '%s' and extracted '%s' with args %v", inputUrl, url, args)
-
-	// NOTE: This system is for a simple use case, meant to run at home. This is not a great design for a robust system.
-	// We are hashing the URL here and writing files to disk to a consistent directory based on the ID. You can imagine
-	// concurrent users would break this for the same URL. That's fine given this is for a simple home system.
-	// Future work can make this more sophisticated.
-	id := GetMD5Hash(url, args)
-	// Look to see if we already have the media on disk
-	medias, err := getAllFilesForId(id)
-	if err != nil {
-		return nil, "", err
-	}
-	if len(medias) == 0 {
-		// We don't, so go fetch it
-		errMessage := ""
-		id, errMessage, err = downloadMedia(url, args)
-		if err != nil {
-			return nil, errMessage, err
-		}
-		medias, err = getAllFilesForId(id)
-		if err != nil {
-			return nil, "", err
+	var cookieFile string
+	if !req.noCookies {
+		var cookieErr error
+		cookieFile, cookieErr = configuredCookieFile()
+		if cookieErr != nil {
+			message := "unable to access cookies.txt in MR_COOKIES_DIR. Check the file and directory permissions"
+			return message, errors.New(message)
 		}
 	}
-
-	return medias, "", nil
-}
-
-// returns the ID of the file, and error message, and an error
-func downloadMedia(url string, requestArgs map[string]string) (string, string, error) {
-	validatedURL, validationErr := validateDownloadRequest(url, requestArgs)
-	if validationErr != nil {
-		return "", validationErr.Error(), validationErr
-	}
-	url = validatedURL
-	cookieFile, cookieErr := configuredCookieFile()
-	if cookieErr != nil {
-		message := "unable to access cookies.txt in MR_COOKIES_DIR. Check the file and directory permissions"
-		return "", message, errors.New(message)
-	}
-	preset := strings.ToLower(strings.TrimSpace(requestArgs["preset"]))
-	iosPreset := preset == "ios"
-
-	// The id will be used as the name of the parent directory of the output files
-	id := GetMD5Hash(url, requestArgs)
-	name := getMediaDirectory(id) + "%(id)s.%(ext)s"
-
-	log.Info().Msgf("Downloading %s to %s", url, name)
-
-	defaultArgs := map[string]string{
-		"--format":              "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-		"--merge-output-format": "mp4",
-		"--trim-filenames":      "100",
-		"--recode-video":        "mp4",
-		"--format-sort":         "codec:h264",
-		"--restrict-filenames":  "",
-		"--write-info-json":     "",
-		"--verbose":             "",
-		"--output":              name,
-	}
-	if iosPreset {
-		defaultArgs["--format"] = "bv*[vcodec^=avc1][ext=mp4]+ba[acodec^=mp4a]/b[ext=mp4][vcodec^=avc1]/best[ext=mp4]/best"
-	}
-
-	args := make([]string, 0)
-
-	// First add all default arguments that were not supplied as request level arguments
-	for arg, value := range defaultArgs {
-		if _, has := requestArgs[arg]; !has {
-			args = append(args, arg)
-			if value != "" {
-				args = append(args, value)
-			}
-		}
-	}
-
-	// Now add all request level arguments
-	for arg, value := range requestArgs {
-		if arg == "preset" {
-			continue
-		}
-		args = append(args, arg)
-		if value != "" {
-			args = append(args, value)
-		}
-	}
-
-	// And finally add any environment level arguments not supplied as request level args
-	for arg, value := range getEnvVars() {
-		if _, has := requestArgs[arg]; !has {
-			args = append(args, arg)
-			if value != "" {
-				args = append(args, value)
-			}
-		}
-	}
-
-	args = append(args, "--", url)
-	if cookieFile != "" {
-		args = append([]string{"--cookies", cookieFile}, args...)
-	}
-
+	args := req.downloaderArgs(cookieFile)
+	log.Info().Msgf("Downloading media %s", req.id)
 	cmd := exec.Command("yt-dlp", args...)
 
 	var stdoutBuf, stderrBuf bytes.Buffer
@@ -269,7 +171,7 @@ func downloadMedia(url string, requestArgs map[string]string) (string, string, e
 	err := cmd.Start()
 	if err != nil {
 		log.Error().Msgf("Error starting command: %v", err)
-		return "", err.Error(), err
+		return err.Error(), err
 	}
 
 	eg := errgroup.Group{}
@@ -281,30 +183,30 @@ func downloadMedia(url string, requestArgs map[string]string) (string, string, e
 
 	_, errStderr = io.Copy(stderr, stderrIn)
 	_ = eg.Wait()
-	log.Info().Msgf("Done with %s", id)
+	log.Info().Msgf("Done with %s", req.id)
 
 	err = cmd.Wait()
 	if err != nil {
 		log.Error().Err(err).Msgf("cmd.Run() failed with %s", err)
 		if cookieFile != "" {
 			message := "download failed with cookies. Check that cookies.txt is writable and contains a valid, fresh cookie export, or remove it to retry without cookies"
-			return "", message, errors.New(message)
+			return message, errors.New(message)
 		}
-		return "", strings.TrimSpace(stderrBuf.String()), err
+		return strings.TrimSpace(stderrBuf.String()), err
 	} else if errStdout != nil {
 		log.Error().Msgf("failed to capture stdout: %v", errStdout)
 	} else if errStderr != nil {
 		log.Error().Msgf("failed to capture stderr: %v", errStderr)
 	}
-	if iosPreset {
-		if err := ensureIosCompatible(id); err != nil {
+	if req.ios {
+		if err := ensureIosCompatible(req.id); err != nil {
 			message := "Downloaded media could not be converted to iOS-compatible H.264/AAC MP4."
 			log.Error().Err(err).Msg(message)
-			return "", message, err
+			return message, err
 		}
 	}
 
-	return id, "", nil
+	return "", nil
 }
 
 func ensureIosCompatible(id string) error {
@@ -460,12 +362,4 @@ func getDownloadDir() string {
 func isMediaListEnabled() bool {
 	enabled, err := strconv.ParseBool(strings.TrimSpace(os.Getenv("MR_MEDIA_LIST_ENABLED")))
 	return err != nil || enabled
-}
-
-func getEnvVars() map[string]string {
-	vars := make(map[string]string)
-	if ev := strings.TrimSpace(os.Getenv("MR_PROXY")); ev != "" {
-		vars["--proxy"] = ev
-	}
-	return vars
 }

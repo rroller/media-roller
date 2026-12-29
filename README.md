@@ -35,7 +35,8 @@ The files are saved to the /download directory which you can mount as needed.
 
 ## Environment variables
 * `MR_DOWNLOAD_DIR` where videos are saved. Defaults to `/download`
-* `MR_PROXY` will pass the value to yt-dlp witht he `--proxy` argument. Defaults to empty
+* `MR_PROXY` sets the default proxy for yt-dlp. Defaults to empty.
+* `MR_ALLOWED_PROXIES` lists the proxy addresses clients may select with `--proxy`, separated by commas. Defaults to empty, which disables per-request proxy selection.
 * `MR_MEDIA_LIST_ENABLED` controls the Downloads library on the home page. Defaults to `true`; set to `false` to hide it.
 * `MR_COOKIES_DIR` is the directory containing `cookies.txt`. Defaults to `cookies` (`/app/cookies` in Docker).
 
@@ -67,8 +68,25 @@ updates its cookie jar. Keep this directory outside the download and static
 folders. The default cookie directory and `*cookies*.txt` exports are excluded
 from Git and Docker build contexts.
 
-Cookies and proxies are configured on the server through `MR_COOKIES_DIR` and
-`MR_PROXY`. HTTP requests cannot override cookies, proxies, or output paths.
+Clients can omit the server cookie file for one download with `--no-cookies`.
+If your shortcut passes `--cookies` or `--cookies-from-browser`, remove that
+parameter and configure the export on the server with `MR_COOKIES_DIR`.
+
+## Proxies
+
+Set `MR_PROXY` on the server to route downloads through a default proxy.
+Clients that omit `--proxy` keep using this setting. If your clients already
+pass `--proxy`, add their trusted addresses to `MR_ALLOWED_PROXIES` before
+upgrading. For example, the following configuration allows two choices.
+
+```sh
+MR_ALLOWED_PROXIES="http://proxy.home:8080,socks5://proxy.home:1080"
+```
+
+A client can then request
+`/api/download?url=https%3A%2F%2Fexample.com%2Fvideo&--proxy=http%3A%2F%2Fproxy.home%3A8080`.
+The decoded address must match a listed address exactly. Keep credentials out
+of request URLs. Use the server's `MR_PROXY` for a proxy that needs credentials.
 
 # Daily dependency updates
 
@@ -109,10 +127,33 @@ For iOS Photos-compatible output, add `preset=ios`:
 The iOS preset returns an MP4 encoded with H.264 video and AAC audio so the
 Shortcuts app can save downloaded videos directly to Photos.
 
-Requests accept HTTP/HTTPS media URLs, `preset=ios`, and the media-selection
-options `--format` and `--format-sort`. Other downloader options are rejected
-with HTTP 400. Duplicate download parameters and empty option values are also
-rejected.
+## Supported download options
+
+Both `/fetch` and `/api/download` accept HTTP and HTTPS URLs, including links
+in shared text. Bare domain names default to HTTPS. URL-encode each value,
+especially `&` and `+` inside links or format expressions.
+
+| Purpose | Query parameters |
+| --- | --- |
+| iPhone compatibility | `preset=ios` |
+| Format and sort order | `--format` or `-f`, `--format-sort` or `-S` |
+| Conversion | `--merge-output-format` (e.g. `mp4/mkv`), `--recode-video` (one format) |
+| Audio | `--extract-audio` or `-x`, `--audio-format` (e.g. `mp3`), `--audio-quality` (0–10 or a bitrate like `192K`) |
+| Playlist | `--no-playlist`, `--playlist-items` or `-I` |
+| Metadata | `--embed-metadata` or `--add-metadata`, `--embed-thumbnail` |
+| Server settings | `--no-cookies`, [approved proxies](#proxies) via `--proxy` |
+
+Pass switches without a value. For example, an MP3 request looks like this.
+
+```
+/api/download?url=https%3A%2F%2Fexample.com%2Fvideo&-x&--audio-format=mp3
+```
+
+**Upgrading existing clients** — Only the options above are accepted. Other
+dash-prefixed options, duplicate download parameters (including short and long
+forms together), and missing option values return HTTP 400. Remove command
+hooks, configuration file options and output paths from client requests.
+Set the download directory on the server with `MR_DOWNLOAD_DIR` instead.
 
 Create a bookmarklet, allowing one click downloads (From a PC):
 

@@ -75,7 +75,11 @@ func TestDownloadUsesConfiguredCookies(t *testing.T) {
 	for _, exitCode := range []string{"0", "1"} {
 		t.Run(exitCode, func(t *testing.T) {
 			t.Setenv("TEST_EXIT_CODE", exitCode)
-			_, message, err := downloadMedia("https://tiktok.com/@user/video/123", nil)
+			req, err := parseDownloadRequest("url=https://tiktok.com/@user/video/123")
+			if err != nil {
+				t.Fatal(err)
+			}
+			message, err := downloadMedia(req)
 			if (err != nil) != (exitCode == "1") {
 				t.Fatalf("unexpected download result: %v", err)
 			}
@@ -94,20 +98,6 @@ func TestDownloadUsesConfiguredCookies(t *testing.T) {
 				t.Fatalf("download removed the configured cookie file: %v", err)
 			}
 		})
-	}
-}
-
-func TestGetUrlIncludesPreset(t *testing.T) {
-	r := httptest.NewRequest(http.MethodGet, "/api/download?preset=ios&url=https://example.com/video", nil)
-	url, args, err := getUrl(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if url != "https://example.com/video" {
-		t.Fatalf("unexpected url: %q", url)
-	}
-	if args["preset"] != "ios" {
-		t.Fatalf("expected preset=ios, got %q", args["preset"])
 	}
 }
 

@@ -1,43 +1,210 @@
 package media
 
 import (
+	"cmp"
 	"errors"
-	"media-roller/src/utils"
 	"net/url"
+	"os"
+	"regexp"
 	"strings"
 	"unicode"
+
+	"media-roller/src/utils"
 )
 
-// HTTP clients may select media formats, but cannot configure executable hooks,
-// filesystem paths, credentials, or network settings in the downloader.
-func validateDownloadRequest(input string, args map[string]string) (string, error) {
-	for option, value := range args {
-		switch option {
-		case "preset":
-			if preset := strings.ToLower(strings.TrimSpace(value)); preset != "" && preset != "ios" {
-				return "", errors.New("unsupported download preset")
+// Only these fields can affect yt-dlp. No query key becomes a command argument.
+type downloadRequest struct {
+	mediaURL, id, proxy           string
+	format, formatSort            string
+	mergeFormat, recodeVideo      string
+	audioFormat, audioQuality     string
+	playlistItems                 string
+	ios, extractAudio             bool
+	noPlaylist, noCookies         bool
+	embedMetadata, embedThumbnail bool
+}
+
+var (
+	audioFormats      = regexp.MustCompile(`^(best|aac|alac|flac|m4a|mp3|opus|vorbis|wav)$`)
+	audioQualities    = regexp.MustCompile(`^([0-9]|10|[1-9][0-9]{0,3}[kK])$`)
+	mergeFormats      = regexp.MustCompile(`^(avi|flv|mkv|mov|mp4|webm)(/(avi|flv|mkv|mov|mp4|webm))*$`)
+	videoFormats      = regexp.MustCompile(`^(avi|flv|gif|mkv|mov|mp4|webm|aac|aiff|alac|flac|m4a|mka|mp3|ogg|opus|vorbis|wav)$`)
+	playlistSelection = regexp.MustCompile(`^[0-9,:-]*[0-9][0-9,:-]*$`)
+	bareDomain        = regexp.MustCompile(`^([a-zA-Z0-9][a-zA-Z0-9-]*\.)+[a-zA-Z]{2,}(:[0-9]+)?([/?#]|$)`)
+)
+
+func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
+	query, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return downloadRequest{}, errors.New("invalid download query")
+	}
+	var req downloadRequest
+	fields := map[string]*string{
+		"--format":              &req.format,
+		"-f":                    &req.format,
+		"--format-sort":         &req.formatSort,
+		"-S":                    &req.formatSort,
+		"--playlist-items":      &req.playlistItems,
+		"-I":                    &req.playlistItems,
+		"--audio-format":        &req.audioFormat,
+		"--audio-quality":       &req.audioQuality,
+		"--proxy":               &req.proxy,
+		"--merge-output-format": &req.mergeFormat,
+		"--recode-video":        &req.recodeVideo,
+	}
+	switches := map[string]*bool{
+		"--extract-audio":   &req.extractAudio,
+		"-x":                &req.extractAudio,
+		"--no-playlist":     &req.noPlaylist,
+		"--no-cookies":      &req.noCookies,
+		"--embed-metadata":  &req.embedMetadata,
+		"--add-metadata":    &req.embedMetadata,
+		"--embed-thumbnail": &req.embedThumbnail,
+	}
+
+	// Keep the original option spellings in the cache key for existing clients.
+	cacheArgs := make(map[string]string)
+	for key, values := range query {
+		if key != "url" && key != "preset" && !strings.HasPrefix(key, "-") {
+			continue // Older clients may include unrelated query parameters.
+		}
+		if len(values) != 1 {
+			return downloadRequest{}, errors.New("duplicate download parameter")
+		}
+		value := values[0]
+		switch {
+		case key == "url":
+			input := strings.TrimSpace(value)
+			if strings.HasPrefix(input, "-") {
+				return downloadRequest{}, errors.New("a valid HTTP or HTTPS media URL is required")
 			}
-		case "--format", "--format-sort":
-			if strings.TrimSpace(value) == "" || len(value) > 4096 ||
-				strings.HasPrefix(strings.TrimSpace(value), "-") || strings.IndexFunc(value, unicode.IsControl) >= 0 {
-				return "", errors.New("invalid download option value")
+			req.mediaURL = utils.NormalizeUrl(input)
+			continue
+		case key == "preset":
+			value = strings.TrimSpace(value)
+			if value == "" {
+				continue
 			}
+			if !strings.EqualFold(value, "ios") {
+				return downloadRequest{}, errors.New("unsupported download preset")
+			}
+			req.ios = true
+		case fields[key] != nil:
+			if *fields[key] != "" || strings.TrimSpace(value) == "" {
+				return downloadRequest{}, errors.New("duplicate or empty download option")
+			}
+			*fields[key] = value
+		case switches[key] != nil:
+			if *switches[key] || value != "" {
+				return downloadRequest{}, errors.New("download switches must appear once without a value")
+			}
+			*switches[key] = true
 		default:
-			return "", errors.New("unsupported download option")
+			return downloadRequest{}, errors.New("unsupported download option")
+		}
+		cacheArgs[key] = value
+	}
+	req.id = GetMD5Hash(req.mediaURL, cacheArgs)
+	if bareDomain.MatchString(req.mediaURL) {
+		req.mediaURL = "https://" + req.mediaURL
+	}
+	if err := req.validate(); err != nil {
+		return downloadRequest{}, err
+	}
+	return req, nil
+}
+
+// Compare the entire address. A matching host alone could still select a
+// different port or protocol. Keep credentials out of client URLs.
+func allowedProxy(address string) bool {
+	for entry := range strings.SplitSeq(os.Getenv("MR_ALLOWED_PROXIES"), ",") {
+		if strings.TrimSpace(entry) != address {
+			continue
+		}
+		u, err := url.Parse(address)
+		if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" ||
+			u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+			return false
+		}
+		switch u.Scheme {
+		case "http", "https", "socks4", "socks4a", "socks5", "socks5h":
+			return true
 		}
 	}
-	input = strings.TrimSpace(input)
-	if input == "" || strings.HasPrefix(input, "-") {
-		return "", errors.New("a valid HTTP or HTTPS media URL is required")
+	return false
+}
+
+func (req downloadRequest) validate() error {
+	if req.proxy != "" && !allowedProxy(req.proxy) {
+		return errors.New("proxy is not approved by the server")
 	}
-	normalized := utils.NormalizeUrl(input)
-	if strings.HasPrefix(normalized, "www.") {
-		normalized = "https://" + normalized
+	if !isValidId(req.id) {
+		return errors.New("invalid download ID")
 	}
-	parsed, err := url.Parse(normalized)
+	parsed, err := url.Parse(req.mediaURL)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
-		parsed.Hostname() == "" || parsed.User != nil || strings.IndexFunc(normalized, unicode.IsControl) >= 0 {
-		return "", errors.New("a valid HTTP or HTTPS media URL is required")
+		parsed.Hostname() == "" || parsed.User != nil || strings.IndexFunc(req.mediaURL, unicode.IsControl) >= 0 {
+		return errors.New("a valid HTTP or HTTPS media URL is required")
 	}
-	return normalized, nil
+	for _, value := range []string{req.format, req.formatSort} {
+		if len(value) > 4096 || strings.HasPrefix(strings.TrimSpace(value), "-") || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+			return errors.New("invalid download format or sort order")
+		}
+	}
+	if (req.mergeFormat != "" && (len(req.mergeFormat) > 128 || !mergeFormats.MatchString(req.mergeFormat))) ||
+		(req.recodeVideo != "" && !videoFormats.MatchString(req.recodeVideo)) ||
+		(req.audioFormat != "" && !audioFormats.MatchString(req.audioFormat)) ||
+		(req.audioQuality != "" && !audioQualities.MatchString(req.audioQuality)) ||
+		(req.playlistItems != "" && (len(req.playlistItems) > 4096 || !playlistSelection.MatchString(req.playlistItems))) {
+		return errors.New("invalid download option value")
+	}
+	return nil
+}
+
+func (req downloadRequest) downloaderArgs(cookieFile string) []string {
+	var args []string
+	if req.noCookies {
+		args = append(args, "--no-cookies")
+	} else if cookieFile != "" {
+		args = append(args, "--cookies", cookieFile)
+	}
+	if proxy := cmp.Or(req.proxy, strings.TrimSpace(os.Getenv("MR_PROXY"))); proxy != "" {
+		args = append(args, "--proxy", proxy)
+	}
+	format := "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
+	if req.ios {
+		format = "bv*[vcodec^=avc1][ext=mp4]+ba[acodec^=mp4a]/b[ext=mp4][vcodec^=avc1]/best[ext=mp4]/best"
+	}
+	args = append(args,
+		"--format", cmp.Or(req.format, format),
+		"--format-sort", cmp.Or(req.formatSort, "codec:h264"),
+		"--merge-output-format", cmp.Or(req.mergeFormat, "mp4"),
+		"--trim-filenames", "100", "--restrict-filenames", "--write-info-json",
+		"--output", getMediaDirectory(req.id)+"%(id)s.%(ext)s",
+	)
+	if req.extractAudio {
+		args = append(args, "--extract-audio")
+	}
+	if !req.extractAudio || req.recodeVideo != "" {
+		args = append(args, "--recode-video", cmp.Or(req.recodeVideo, "mp4"))
+	}
+	if req.audioFormat != "" {
+		args = append(args, "--audio-format", req.audioFormat)
+	}
+	if req.audioQuality != "" {
+		args = append(args, "--audio-quality", req.audioQuality)
+	}
+	if req.noPlaylist {
+		args = append(args, "--no-playlist")
+	}
+	if req.playlistItems != "" {
+		args = append(args, "--playlist-items="+req.playlistItems)
+	}
+	if req.embedMetadata {
+		args = append(args, "--embed-metadata")
+	}
+	if req.embedThumbnail {
+		args = append(args, "--embed-thumbnail")
+	}
+	return append(args, "--", req.mediaURL)
 }
