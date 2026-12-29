@@ -67,8 +67,8 @@ updates its cookie jar. Keep this directory outside the download and static
 folders. The default cookie directory and `*cookies*.txt` exports are excluded
 from Git and Docker build contexts.
 
-Existing explicit yt-dlp options such as `--cookies`, `--no-cookies`, and
-`--cookies-from-browser` take precedence over the configured file.
+Cookies and proxies are configured on the server through `MR_COOKIES_DIR` and
+`MR_PROXY`. HTTP requests cannot override cookies, proxies, or output paths.
 
 # Daily dependency updates
 
@@ -108,6 +108,11 @@ For iOS Photos-compatible output, add `preset=ios`:
 
 The iOS preset returns an MP4 encoded with H.264 video and AAC audio so the
 Shortcuts app can save downloaded videos directly to Photos.
+
+Requests accept HTTP/HTTPS media URLs, `preset=ios`, and the media-selection
+options `--format` and `--format-sort`. Other downloader options are rejected
+with HTTP 400. Duplicate download parameters and empty option values are also
+rejected.
 
 Create a bookmarklet, allowing one click downloads (From a PC):
 

@@ -7,14 +7,7 @@ import (
 	"strings"
 )
 
-func configuredCookieFile(requestArgs map[string]string) (string, error) {
-	// Preserve explicit yt-dlp cookie options supplied by API clients.
-	for _, option := range []string{"--cookies", "--no-cookies", "--cookies-from-browser"} {
-		if _, ok := requestArgs[option]; ok {
-			return "", nil
-		}
-	}
-
+func configuredCookieFile() (string, error) {
 	dir := strings.TrimSpace(os.Getenv("MR_COOKIES_DIR"))
 	if dir == "" {
 		dir = "cookies"

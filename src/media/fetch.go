@@ -7,9 +7,9 @@ import (
 	"github.com/dustin/go-humanize"
 	"golang.org/x/sync/errgroup"
 	"html/template"
-	"media-roller/src/utils"
 	"media-roller/templates"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -79,7 +79,11 @@ func DeleteMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 func FetchMedia(w http.ResponseWriter, r *http.Request) {
-	url, args := getUrl(r)
+	url, args, validationErr := getUrl(r)
+	if validationErr != nil {
+		http.Error(w, validationErr.Error(), http.StatusBadRequest)
+		return
+	}
 
 	media, ytdlpErrorMessage, err := getMediaResults(url, args)
 	data := map[string]any{
@@ -100,7 +104,11 @@ func FetchMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 func FetchMediaApi(w http.ResponseWriter, r *http.Request) {
-	url, args := getUrl(r)
+	url, args, validationErr := getUrl(r)
+	if validationErr != nil {
+		http.Error(w, validationErr.Error(), http.StatusBadRequest)
+		return
+	}
 	medias, _, err := getMediaResults(url, args)
 	if err != nil {
 		log.Error().Msgf("error getting media results: %v", err)
@@ -117,33 +125,31 @@ func FetchMediaApi(w http.ResponseWriter, r *http.Request) {
 	streamFileToClientById(w, r, medias[0].Id)
 }
 
-func getUrl(r *http.Request) (string, map[string]string) {
-	u := strings.TrimSpace(r.URL.Query().Get("url"))
-
-	// Support yt-dlp arguments passed in via the url. We'll assume anything starting with a dash - is an argument
-	args := make(map[string]string)
-	if preset := strings.TrimSpace(r.URL.Query().Get("preset")); preset != "" {
-		args["preset"] = preset
+func getUrl(r *http.Request) (string, map[string]string, error) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return "", nil, errors.New("invalid download query")
 	}
-	for k, v := range r.URL.Query() {
-		if strings.HasPrefix(k, "-") {
-			if len(v) > 0 {
-				args[k] = v[0]
-			} else {
-				args[k] = ""
+	args := make(map[string]string)
+	for key, values := range query {
+		if key == "url" || key == "preset" || strings.HasPrefix(key, "-") {
+			if len(values) != 1 {
+				return "", nil, errors.New("duplicate download parameter")
+			}
+			if key != "url" {
+				args[key] = values[0]
 			}
 		}
 	}
-
-	return u, args
+	mediaURL, err := validateDownloadRequest(query.Get("url"), args)
+	return mediaURL, args, err
 }
 
 func getMediaResults(inputUrl string, args map[string]string) ([]Media, string, error) {
-	if inputUrl == "" {
-		return nil, "", errors.New("missing URL")
+	url, validationErr := validateDownloadRequest(inputUrl, args)
+	if validationErr != nil {
+		return nil, validationErr.Error(), validationErr
 	}
-
-	url := utils.NormalizeUrl(inputUrl)
 	log.Info().Msgf("Got input '%s' and extracted '%s' with args %v", inputUrl, url, args)
 
 	// NOTE: This system is for a simple use case, meant to run at home. This is not a great design for a robust system.
@@ -174,7 +180,12 @@ func getMediaResults(inputUrl string, args map[string]string) ([]Media, string, 
 
 // returns the ID of the file, and error message, and an error
 func downloadMedia(url string, requestArgs map[string]string) (string, string, error) {
-	cookieFile, cookieErr := configuredCookieFile(requestArgs)
+	validatedURL, validationErr := validateDownloadRequest(url, requestArgs)
+	if validationErr != nil {
+		return "", validationErr.Error(), validationErr
+	}
+	url = validatedURL
+	cookieFile, cookieErr := configuredCookieFile()
 	if cookieErr != nil {
 		message := "unable to access cookies.txt in MR_COOKIES_DIR. Check the file and directory permissions"
 		return "", message, errors.New(message)
@@ -236,7 +247,7 @@ func downloadMedia(url string, requestArgs map[string]string) (string, string, e
 		}
 	}
 
-	args = append(args, url)
+	args = append(args, "--", url)
 	if cookieFile != "" {
 		args = append([]string{"--cookies", cookieFile}, args...)
 	}
