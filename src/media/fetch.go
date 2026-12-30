@@ -2,13 +2,13 @@ package media
 
 import (
 	"cmp"
+	"context"
 	"crypto/md5"
 	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
 	"os"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strconv"
@@ -76,6 +76,7 @@ func FetchMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	defer holdDownload(req.id)()
 	media, ytdlpErrorMessage, err := getMediaResults(req)
 	data := map[string]any{
 		"url":          req.mediaURL,
@@ -84,6 +85,10 @@ func FetchMedia(w http.ResponseWriter, r *http.Request) {
 		"ytDlpVersion": CachedYtDlpVersion,
 	}
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusGatewayTimeout)
+		}
 		_ = fetchIndexTmpl.Execute(w, data)
 		return
 	}
@@ -100,10 +105,15 @@ func FetchMediaApi(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, validationErr.Error(), http.StatusBadRequest)
 		return
 	}
+	defer holdDownload(req.id)()
 	medias, message, err := getMediaResults(req)
 	if err != nil {
 		log.Error().Err(err).Msg("Error getting media results")
-		http.Error(w, message, http.StatusBadRequest)
+		status := http.StatusBadRequest
+		if errors.Is(err, context.DeadlineExceeded) {
+			status = http.StatusGatewayTimeout
+		}
+		http.Error(w, message, status)
 		return
 	}
 	if len(medias) == 0 {
@@ -146,6 +156,15 @@ func loadOrDownload(req downloadRequest) ([]Media, string, error) {
 		return medias, "", nil
 	}
 
+	// One deadline per shared job. A single caller disconnecting must not
+	// cancel work another caller is waiting for.
+	ctx, cancel := context.WithTimeout(context.Background(), limits.timeout)
+	defer cancel()
+	if err := limits.slots.Acquire(ctx, 1); err != nil {
+		return nil, "Timed out waiting for a download slot. Try again later.", err
+	}
+	defer limits.slots.Release(1)
+
 	// Keep partial files and conversion inputs out of the cache. Using the
 	// same filesystem lets us publish each completed file with a rename.
 	if err := os.MkdirAll(downloadDir, 0755); err != nil {
@@ -160,7 +179,11 @@ func loadOrDownload(req downloadRequest) ([]Media, string, error) {
 			log.Warn().Err(err).Msg("Unable to clean up temporary download")
 		}
 	}()
-	if message, err := downloadMedia(req, stage); err != nil {
+	message, err := downloadMedia(ctx, req, stage)
+	if ctx.Err() != nil {
+		return nil, "Download timed out. Try again or increase MR_DOWNLOAD_TIMEOUT on the server.", ctx.Err()
+	}
+	if err != nil {
 		return nil, message, err
 	}
 	medias, err = publishMedia(stage, req.id)
@@ -173,7 +196,7 @@ func loadOrDownload(req downloadRequest) ([]Media, string, error) {
 	return medias, "", nil
 }
 
-func downloadMedia(req downloadRequest, dir string) (string, error) {
+func downloadMedia(ctx context.Context, req downloadRequest, dir string) (string, error) {
 	if err := req.validate(); err != nil {
 		return err.Error(), err
 	}
@@ -189,7 +212,7 @@ func downloadMedia(req downloadRequest, dir string) (string, error) {
 	proxy := cmp.Or(req.proxy, strings.TrimSpace(os.Getenv("MR_PROXY")))
 	args := req.downloaderArgs(cookieFile, proxy, dir)
 	log.Info().Msgf("Downloading media %s", req.id)
-	cmd := exec.Command("yt-dlp", args...)
+	cmd := mediaCommand(ctx, "yt-dlp", args...)
 
 	// Downloader output can include URLs, cookies and proxy credentials.
 	// Capture only the last diagnostics and return fixed messages to clients.
@@ -200,7 +223,7 @@ func downloadMedia(req downloadRequest, dir string) (string, error) {
 		return downloadFailure(diagnostics, strings.Contains(proxy, "@")), err
 	}
 	if req.ios {
-		if err := ensureIosCompatible(dir, req.id); err != nil {
+		if err := ensureIosCompatible(ctx, dir, req.id); err != nil {
 			message := "Downloaded media could not be converted to iOS-compatible H.264/AAC MP4."
 			log.Error().Err(err).Msg(message)
 			return message, err

@@ -48,6 +48,7 @@ func main() {
 
 	// Server run context
 	serverCtx, serverStopCtx := context.WithCancel(context.Background())
+	go media.RunCleanup(serverCtx)
 
 	// Listen for syscall signals for process to interrupt/quit
 	sig := make(chan os.Signal, 1)

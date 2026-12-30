@@ -81,7 +81,7 @@ func TestDownloadRevalidatesBeforeExecution(t *testing.T) {
 		{id: "abc", mediaURL: "https://example.com", audioFormat: "--exec"},
 		{id: "../other", mediaURL: "https://example.com"},
 	} {
-		if _, err := downloadMedia(req, getMediaDirectory(req.id)); err == nil {
+		if _, err := downloadMedia(t.Context(), req, getMediaDirectory(req.id)); err == nil {
 			t.Errorf("accepted invalid request %+v", req)
 		}
 	}
@@ -138,7 +138,7 @@ func TestDownloaderArguments(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := downloadMedia(req, getMediaDirectory(req.id)); err != nil {
+			if _, err := downloadMedia(t.Context(), req, getMediaDirectory(req.id)); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(capture)
@@ -190,7 +190,7 @@ func TestProxySelection(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := downloadMedia(req, getMediaDirectory(req.id)); err != nil {
+		if _, err := downloadMedia(t.Context(), req, getMediaDirectory(req.id)); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(capture)
@@ -203,7 +203,7 @@ func TestProxySelection(t *testing.T) {
 		}
 		if tc.address != "" {
 			t.Setenv("MR_ALLOW_PROXY_OVERRIDE", "false")
-			if _, err := downloadMedia(req, getMediaDirectory(req.id)); err == nil {
+			if _, err := downloadMedia(t.Context(), req, getMediaDirectory(req.id)); err == nil {
 				t.Fatal("proxy setting was not checked before execution")
 			}
 		}

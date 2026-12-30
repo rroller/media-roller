@@ -23,6 +23,7 @@ func ServeMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	defer holdDownload(id)()
 	streamFileToClientById(w, r, id)
 }
 

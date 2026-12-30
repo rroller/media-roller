@@ -39,6 +39,45 @@ The files are saved to the /download directory which you can mount as needed.
 * `MR_ALLOW_PROXY_OVERRIDE` lets clients set `--proxy` per download. Defaults to `false`. Read the [proxy warning](#proxies) before enabling it.
 * `MR_MEDIA_LIST_ENABLED` controls the Downloads library on the home page. Defaults to `true`; set to `false` to hide it.
 * `MR_COOKIES_DIR` is the directory containing `cookies.txt`. Defaults to `cookies` (`/app/cookies` in Docker).
+* `MR_MAX_CONCURRENT_DOWNLOADS` limits concurrent download jobs. Defaults to `3`.
+* `MR_DOWNLOAD_TIMEOUT` sets the time limit per job. Defaults to `30m`.
+* `MR_AUTO_DELETE_DAYS` sets how many days to keep downloads. Defaults to `0` (keep indefinitely).
+
+## Download limits and automatic cleanup
+
+Both the web form and API use the same queue. A job occupies one slot through
+download and conversion. Requests for the same download ID share that slot.
+Cached files and playback requests bypass the queue.
+
+Set `MR_MAX_CONCURRENT_DOWNLOADS` to a positive whole number and
+`MR_DOWNLOAD_TIMEOUT` to a positive duration such as `45m` or `1h30m`.
+Time spent waiting in the queue counts toward the timeout. When the deadline
+expires, Media Roller stops processing, discards the temporary files and
+returns HTTP 504. You can retry the request. Invalid settings log a warning
+and fall back to their defaults.
+
+> [!WARNING]
+> Setting `MR_AUTO_DELETE_DAYS` to a positive whole number permanently deletes
+> expired downloads and their metadata. This includes existing downloads.
+> Use a dedicated download directory and keep backups of anything you want
+> to save. Leave this setting at `0` to disable cleanup.
+
+Cleanup runs at startup and every 24 hours when enabled. A download is eligible
+only when its ID folder and all files in it are older than the configured number
+of 24-hour days. This prevents old source timestamps from expiring new downloads.
+Playback does not reset the age. Cleanup skips downloads in use, temporary
+folders, symlinks and directories containing unrecognized files or subfolders.
+Limits and activity tracking apply within one Media Roller process.
+
+For example, to run two jobs at a time with a 45-minute timeout and keep all
+downloads, add these options to `docker run` before the image name.
+
+```sh
+-e MR_MAX_CONCURRENT_DOWNLOADS=2 -e MR_DOWNLOAD_TIMEOUT=45m -e MR_AUTO_DELETE_DAYS=0
+```
+
+In Unraid, edit the container, add each setting as a **Variable**, then click
+**Apply**. Settings are read at startup.
 
 ## Cookies
 

@@ -1,11 +1,11 @@
 package media
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -16,8 +16,8 @@ type iosPlan struct {
 	skip      bool
 }
 
-func planIOS(input string) iosPlan {
-	cmd := exec.Command("ffprobe", "-v", "error", "-of", "json", "-show_entries",
+func planIOS(ctx context.Context, input string) iosPlan {
+	cmd := mediaCommand(ctx, "ffprobe", "-v", "error", "-of", "json", "-show_entries",
 		"stream=codec_type,codec_name,profile,pix_fmt,codec_tag_string:format_tags=major_brand", input)
 	var probe struct {
 		Streams []struct {
@@ -104,14 +104,17 @@ func hasFastStart(input string) bool {
 	return false
 }
 
-func ensureIosCompatible(dir, id string) error {
+func ensureIosCompatible(ctx context.Context, dir, id string) error {
 	files, err := listMedia(dir, id)
 	if err != nil {
 		return err
 	}
 	for _, media := range files {
 		input := filepath.Join(dir, media.Name)
-		plan := planIOS(input)
+		plan := planIOS(ctx, input)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if plan.skip {
 			continue
 		}
@@ -129,7 +132,7 @@ func ensureIosCompatible(dir, id string) error {
 			args = append(args, "-c:a", "aac")
 		}
 		args = append(args, "-movflags", "+faststart", tmp)
-		cmd := exec.Command("ffmpeg", args...)
+		cmd := mediaCommand(ctx, "ffmpeg", args...)
 		var diagnostics diagnosticTail
 		cmd.Stderr = &diagnostics
 		if err := cmd.Run(); err != nil {
