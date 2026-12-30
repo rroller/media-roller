@@ -54,7 +54,8 @@ func TestIOSPresetControlsConversion(t *testing.T) {
 }
 
 // Exercise real codecs when installed. All input is synthesized locally.
-func TestIOSWithFFmpeg(t *testing.T) {
+func requireFFmpeg(t *testing.T) {
+	t.Helper()
 	for _, name := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(name); err != nil {
 			t.Skipf("%s unavailable", name)
@@ -64,6 +65,10 @@ func TestIOSWithFFmpeg(t *testing.T) {
 	if err != nil || !bytes.Contains(encoders, []byte("libx264 ")) {
 		t.Skip("libx264 unavailable")
 	}
+}
+
+func TestIOSWithFFmpeg(t *testing.T) {
+	requireFFmpeg(t)
 	for _, tc := range []struct {
 		name, ext, video, audio string
 		fast                    bool

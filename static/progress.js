@@ -35,17 +35,29 @@
     results.addEventListener('input', refreshLibrary);
     refreshLibrary();
 
+    const form = document.querySelector('#download-form');
+    const format = form.querySelector('select');
+    const clip = form.querySelector('#gif-clip');
+    function updatePreset() {
+        form.querySelector('#preset-hint').textContent = format.selectedOptions[0].dataset.hint || '';
+        clip.hidden = format.value !== 'gif';
+        for (const field of clip.querySelectorAll('input')) {
+            field.disabled = clip.hidden || format.disabled;
+        }
+    }
+    format.addEventListener('change', updatePreset);
+    window.addEventListener('pageshow', updatePreset);
+    updatePreset();
+
     // The regular GET form works without JavaScript or streaming support.
     if (!window.fetch || !window.TextDecoderStream || !window.ReadableStream) return;
 
-    const form = document.querySelector('#download-form');
     const button = form.querySelector('button');
     const input = form.querySelector('input');
     const panel = document.querySelector('#job-progress');
     const stage = document.querySelector('#job-stage');
     const estimate = document.querySelector('#job-estimate');
     const bar = panel.querySelector('progress');
-    const format = form.querySelector('select');
     const labels = {
         queued: 'Queued',
         downloading: 'Downloading',
@@ -108,6 +120,7 @@
         if (button.disabled) return;
         const fields = new FormData(form);
         format.disabled = true;
+        updatePreset();
         button.disabled = true;
         input.readOnly = true;
         form.setAttribute('aria-busy', 'true');
@@ -120,6 +133,7 @@
         } finally {
             button.disabled = false;
             format.disabled = false;
+            updatePreset();
             input.readOnly = false;
             form.removeAttribute('aria-busy');
         }

@@ -92,9 +92,9 @@ docker buildx imagetools inspect "$image" --format '{{ json .SBOM }}'
 
 ## Using the download library
 
-Paste a link, choose **Auto** for the usual video or image download or
-**MP3 audio** to extract an audio track, then press **Download**. The
-library puts new downloads first. Search by title, site or file type.
+Paste a link, choose a [download preset](#download-presets), then press
+**Download**. Leave **Auto** selected for the usual video or image download.
+The library puts new downloads first. Search by title, site or file type.
 Play video or audio inline, open the source site, or download a saved file.
 Deleting a gallery or playlist removes every file in that download.
 
@@ -259,6 +259,42 @@ To download a video, image or GIF directly, use the API endpoint
 /api/download?url=SOME_URL
 ```
 
+## Download presets
+
+The web form, `/fetch` and `/api/download` use the same presets.
+
+| Pick | Query parameter | Result |
+| --- | --- | --- |
+| Auto | Omit `preset` | The usual MP4 or original image, GIF or gallery |
+| Original | `preset=original` | Best available streams without forced conversion. Playback support depends on the device. |
+| iPhone | `preset=ios` | H.264 MP4 with AAC when audio is present, ready for Photos |
+| Messaging | `preset=messaging` | Full video as an MP4 under 25 MB when feasible |
+| MP3 audio | `preset=mp3` | Audio track only, saved as an MP3 |
+| GIF clip | `preset=gif` | Looping, silent GIF of the first five seconds by default |
+| Data saver | `preset=data-saver` | MP4 up to 480 pixels tall, preferring a smaller source stream |
+
+Messaging, GIF clip and Data saver take a single video. For an existing
+GIF or a gallery, choose Auto. Messaging keeps a compatible fast-start MP4
+if it already fits. Otherwise it adjusts compression to the video length
+and checks the result. If the full video cannot fit under 25,000,000 bytes,
+the request returns an error. The limit applies to the output file. The
+server may still need to download a larger source.
+
+For GIF clips, enter a start time and duration in whole seconds. Start
+defaults to 0 (maximum 86400) and duration defaults to 5 (range 1–15).
+This example makes a three-second GIF starting 12 seconds into a video.
+
+```
+/api/download?preset=gif&start=12&duration=3&url=https%3A%2F%2Fexample.com%2Fvideo
+```
+
+Different clips and presets are cached separately. The aliases `iphone`,
+`audio` and `datasaver` select `ios`, `mp3` and `data-saver` respectively.
+Use Auto for custom audio or conversion options in place of Original,
+Messaging, GIF clip or Data saver.
+
+### iPhone Photos
+
 For iOS Photos-compatible output, add `preset=ios`:
 
 ```
@@ -327,8 +363,7 @@ especially `&` and `+` inside links or format expressions.
 
 | Purpose | Query parameters |
 | --- | --- |
-| iPhone compatibility | `preset=ios` |
-| MP3 download | `preset=mp3` |
+| [Download presets](#download-presets) | `preset`, plus `start` and `duration` for GIF clips |
 | Gallery API response | `item=2` (one-based) or `archive=zip` |
 | Format and sort order | `--format` or `-f`, `--format-sort` or `-S` |
 | Conversion | `--merge-output-format` (e.g. `mp4/mkv`), `--recode-video` (one format) |
@@ -359,6 +394,12 @@ javascript:(location.href="http://127.0.0.1:3000/fetch?url="+encodeURIComponent(
 After you have your server up, install this shortcut. Update the endpoint to your server address by editing the shortcut before running it. 
 
 https://www.icloud.com/shortcuts/12d5ab16ee3b4aa48cccfcb305ca03e4
+
+Keep `preset=ios` for Photos. To make a sharing shortcut, duplicate it and
+change the URL to `/api/download?preset=messaging&url=` followed by the
+URL-encoded shared link. To choose each time, use **Choose from List** with
+the preset values above and insert the selected item as the value of
+`preset`. Use **Save File** for audio or formats Photos may not accept.
 
 # Unraid
 media-roller is available in Unraid and can be found on the "Apps" tab by searching its name.

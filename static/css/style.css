@@ -59,7 +59,7 @@ body { background-color: #43464a; }
     gap: .5rem;
     margin-top: .75rem;
 }
-.url-field, .home select, #library-search input {
+.url-field, .home select, #library-search input, #gif-clip input {
     color-scheme: light;
     color: #495057;
     border: 1px solid #ced4da;
@@ -83,6 +83,10 @@ body { background-color: #43464a; }
     justify-content: center;
 }
 #button-submit:hover { background: #0069d9; }
+#preset-hint, #gif-clip { grid-column: 1 / -1; font-size: .9rem; color: var(--muted); }
+#preset-hint:empty, #download-form:has(option:checked:not([value="gif"])) #gif-clip { display: none; }
+#gif-clip { display: grid; grid-template-columns: repeat(2, minmax(0, 11rem)); gap: .5rem; }
+#gif-clip input { display: block; width: 100%; margin-top: .25rem; font-size: 1rem; }
 
 .library-heading { margin: 0 0 .75rem; }
 #library-search input { width: min(40vw, 15rem); min-height: 2.25rem; font-size: .9rem; }
