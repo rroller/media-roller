@@ -1,4 +1,4 @@
-<!doctype html>
+{{block "header" .}}<!doctype html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
@@ -53,15 +53,21 @@
             <progress aria-label="Download progress" max="100"></progress>
         </div>
     </section>
-    <div id="download-results">
+{{end}}{{block "body" .}}
+    <div id="download-results" {{if .page}}data-library="{{.pageSize}}"{{end}}>
     {{block "library" .}}
-        {{$cards := library .media}}
-        {{if $cards}}
+        {{if or .cards .page.Query .page.Previous}}
         <section class="media-library" aria-labelledby="downloads-heading">
             <div class="library-heading">
-                <h2 id="downloads-heading">Downloads <span id="download-count">{{len $cards}}</span></h2>
-                <label hidden id="library-search"><input type="search" placeholder="Search" aria-label="Search downloads"></label>
+                <h2 id="downloads-heading">Downloads</h2>
+                <form id="library-search" action="/" method="GET" {{if not .page}}hidden{{end}}>
+                    <input type="search" name="q" placeholder="Search" aria-label="Search downloads" value="{{.page.Query}}">
+                </form>
             </div>
+            <p hidden id="library-error" role="status">Could not refresh downloads. Try searching again.</p>
+            {{block "cards" .}}
+            <div id="library-content">
+            {{$cards := .cards}}
             <div class="media-grid">
                 {{range $card := $cards}}
                 <article class="media-card" data-id="{{.Id}}">
@@ -76,7 +82,7 @@
                             <svg class="audio-art" viewBox="0 0 160 60" aria-hidden="true"><path d="M4 27v6m8-14v22m8-16v10m8-19v28m8-33v38m8-27v16m8-23v30m8-38v46m8-31v16m8-22v28m8-36v44m8-48v52m8-34v16m8-23v30m8-25v20m8-29v38m8-31v24m8-18v12m8-16v20m8-14v8"/></svg>
                             <audio controls preload="none" src="/download?id={{.Id}}&amp;item={{.Position}}&amp;inline=1"></audio>
                         {{else}}
-                            <video controls playsinline preload="none" loading="lazy" poster="/download?id={{.Id}}&amp;item={{.Position}}&amp;poster=1" src="/download?id={{.Id}}&amp;item={{.Position}}&amp;inline=1"></video>
+                            <video controls playsinline preload="none" data-poster="/download?id={{.Id}}&amp;item={{.Position}}&amp;poster=1" src="/download?id={{.Id}}&amp;item={{.Position}}&amp;inline=1"></video>
                         {{end}}
                         {{if gt (len $card.Files) 1}}
                             <a class="save-item" aria-label="Download item {{.Position}}" href="/download?id={{.Id}}&amp;item={{.Position}}" download>
@@ -109,7 +115,16 @@
                 </article>
                 {{end}}
             </div>
-            <p hidden id="no-matches">No downloads match your search.</p>
+            <p {{if $cards}}hidden{{end}} id="no-matches">No downloads match your search.</p>
+            {{if or .page.Previous .page.Next}}
+            <nav class="library-pages" aria-label="Download pages">
+                {{if .page.Previous}}<a rel="prev" href="{{.page.Previous}}">← Previous</a>{{end}}
+                <span>Page {{.page.Number}}</span>
+                {{if .page.Next}}<a rel="next" href="{{.page.Next}}">Next →</a>{{end}}
+            </nav>
+            {{end}}
+            </div>
+            {{end}}
         </section>
         {{end}}
         {{if .error}}<p role="alert">{{.error}}</p>{{end}}
@@ -118,4 +133,4 @@
 </main>
 <footer><a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> {{.ytDlpVersion}}</footer>
 </body>
-</html>
+</html>{{end}}

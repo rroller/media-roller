@@ -141,6 +141,7 @@ func removeExpired(id string, original fs.FileInfo, cutoff time.Time) error {
 	if err := os.Remove(path); err != nil {
 		return err
 	}
+	invalidateLibrary()
 	log.Info().Str("id", id).Msg("Removed expired download")
 	return nil
 }

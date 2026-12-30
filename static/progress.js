@@ -1,23 +1,88 @@
 (() => {
     const results = document.querySelector('#download-results');
-    function refreshLibrary() {
-        const search = results.querySelector('#library-search');
-        if (!search) return;
-        search.hidden = false;
-        const query = search.querySelector('input').value.trim().toLowerCase();
-        let count = 0;
-        for (const card of results.querySelectorAll('.media-card')) {
-            card.hidden = !card.textContent.toLowerCase().includes(query);
-            if (!card.hidden) count++;
+    // preload="none" still allows browsers to fetch every video poster.
+    const posters = window.IntersectionObserver && new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const video = entry.target;
+            posters.unobserve(video);
+            video.poster = video.dataset.poster;
         }
-        results.querySelector('#download-count').textContent = count;
-        results.querySelector('#no-matches').hidden = count > 0;
+    }, {rootMargin: '120px'});
+
+    function refreshLibrary() {
+        posters?.disconnect();
+        for (const video of results.querySelectorAll('video[data-poster]:not([poster])')) {
+            if (posters) posters.observe(video);
+            else video.poster = video.dataset.poster;
+        }
         for (const date of results.querySelectorAll('time[datetime]')) {
             date.textContent = new Date(date.dateTime).toLocaleString(undefined, {dateStyle:'medium', timeStyle:'short'});
         }
+        const search = results.querySelector('#library-search');
+        if (search) search.hidden = false;
+    }
+
+    let timer, request;
+    function stopSearch() {
+        clearTimeout(timer);
+        request?.abort();
+        results.querySelector('#library-content')?.removeAttribute('aria-busy');
+    }
+
+    // Keep the form and any active download intact while searching other pages.
+    async function browse(url, recent) {
+        stopSearch();
+        const content = results.querySelector('#library-content');
+        results.querySelector('#library-error').hidden = true;
+        content.setAttribute('aria-busy', 'true');
+        request = new AbortController();
+        const {signal} = request;
+        try {
+            const fragment = new URL(url);
+            fragment.searchParams.set('library', '1');
+            const response = await fetch(fragment, {signal});
+            if (!response.ok) throw new Error('Library unavailable');
+            const template = document.createElement('template');
+            template.innerHTML = await response.text();
+            if (signal.aborted) return;
+            const next = template.content.querySelector('#library-content');
+            if (!next) throw new Error('Library unavailable');
+            // A repeated download may already be on an older page.
+            if (recent) {
+                next.querySelector('[data-id="' + recent.dataset.id + '"]')?.remove();
+                next.querySelector('.media-grid').prepend(recent);
+            }
+            content.replaceWith(next);
+            history.replaceState(null, '', url);
+            refreshLibrary();
+        } catch {
+            if (!signal.aborted) {
+                content.removeAttribute('aria-busy');
+                results.querySelector('#library-error').hidden = false;
+            }
+        }
+    }
+
+    function searchLibrary(input) {
+        const query = input.value.trim();
+        if (results.hasAttribute('data-library')) {
+            if (!window.AbortController) return;
+            stopSearch();
+            const url = new URL('/', location.href);
+            if (query) url.searchParams.set('q', query);
+            timer = setTimeout(() => browse(url), 300);
+            return;
+        }
+        // Standalone download responses and private libraries stay local.
+        for (const card of results.querySelectorAll('.media-card')) {
+            card.hidden = !card.textContent.toLowerCase().includes(query.toLowerCase());
+        }
+        results.querySelector('#no-matches').hidden = !!results.querySelector('.media-card:not([hidden])');
     }
 
     function addResult(html) {
+        stopSearch();
         const grid = results.querySelector('.media-grid');
         if (!grid) {
             results.innerHTML = html;
@@ -29,10 +94,24 @@
                 grid.prepend(card);
             }
             results.querySelector('input[type="search"]').value = '';
+            results.querySelector('#no-matches').hidden = true;
+            for (const card of grid.querySelectorAll('.media-card[hidden]')) card.hidden = false;
+            if (results.hasAttribute('data-library') && window.AbortController &&
+                (location.search || grid.children.length > Number(results.dataset.library))) {
+                browse(new URL('/', location.href), grid.firstElementChild);
+            }
         }
         refreshLibrary();
     }
-    results.addEventListener('input', refreshLibrary);
+    results.addEventListener('input', event => {
+        if (event.target.type === 'search') searchLibrary(event.target);
+    });
+    results.addEventListener('submit', event => {
+        if (event.target.id !== 'library-search') return;
+        if (results.hasAttribute('data-library') && !window.AbortController) return;
+        event.preventDefault();
+        searchLibrary(event.target.elements.q);
+    });
     refreshLibrary();
 
     const form = document.querySelector('#download-form');

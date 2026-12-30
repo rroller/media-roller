@@ -135,7 +135,7 @@ func streamProgress(w http.ResponseWriter, r *http.Request, job *downloadJob) {
 				return
 			}
 			var html bytes.Buffer
-			if err := fetchIndexTmpl.ExecuteTemplate(&html, "library", map[string]any{"media": job.files}); err != nil {
+			if err := fetchIndexTmpl.ExecuteTemplate(&html, "library", map[string]any{"cards": library(job.files)}); err != nil {
 				_ = encoder.Encode(progressEvent{Stage: "failed", Message: "Could not display the download. Refresh to see the library."})
 				return
 			}
