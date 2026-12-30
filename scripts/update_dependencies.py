@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Refresh version pins; Go module upgrades run separately with the new toolchain."""
 
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,6 +8,8 @@ import re
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+
+import verify_yt_dlp
 
 
 def download(url):
@@ -117,22 +118,48 @@ def latest_yt_dlp():
     version = release["tag_name"]
     if release["prerelease"] or release["draft"] or not re.fullmatch(r"\d{4}\.\d{2}\.\d{2}", version):
         raise ValueError(f"Unexpected yt-dlp release: {version}")
-    base = f"https://github.com/yt-dlp/yt-dlp/releases/download/{version}/"
-    sums = download(base + "SHA2-256SUMS").decode()
-    checksum = next(line.split()[0] for line in sums.splitlines()
-                    if len(line.split()) == 2 and line.split()[1] in ("yt-dlp", "*yt-dlp"))
-    if not re.fullmatch(r"[0-9a-f]{64}", checksum):
-        raise ValueError("Invalid yt-dlp checksum")
-    if hashlib.sha256(download(base + "yt-dlp")).hexdigest() != checksum:
-        raise ValueError("yt-dlp checksum verification failed")
+    checksum, _ = verify_yt_dlp.fetch(version)
     return version, checksum
+
+
+def image_pin(repository, tag):
+    info = json_url(f"https://hub.docker.com/v2/repositories/{repository}/tags/{tag}")
+    if not supports_platforms(info) or not re.fullmatch(r"sha256:[a-f0-9]{64}", info["digest"]):
+        raise ValueError(f"Invalid multi-platform digest for {repository}:{tag}")
+    return f"{tag}@{info['digest']}"
+
+
+def python_pins(current, python_version):
+    # Only include universal wheels and musl wheels for the two runtime platforms.
+    # pip checks compatibility and refuses any new, unpinned transitive dependency.
+    lines = []
+    abi = "cp" + "".join(python_version.split(".")[:2])
+    for package in ("curl_cffi", "cffi", "pycparser", "certifi", "yt-dlp-ejs"):
+        data = json_url(f"https://pypi.org/pypi/{package}/json")
+        version = data["info"]["version"]
+        old = re.search(rf"^{package}==([0-9.]+) ", current, re.M)
+        if (not old or not re.fullmatch(r"\d+(?:\.\d+)+", version)
+                or version_tuple(version) < version_tuple(old[1])):
+            raise ValueError(f"Invalid version or downgrade for {package}")
+        hashes = set()
+        for file in data["urls"]:
+            name = file["filename"]
+            if file["yanked"] or not (name.endswith("-none-any.whl") or
+                    (re.search(r"-musllinux_\d+_\d+_(aarch64|x86_64)\.whl$", name)
+                     and ("-abi3" in name or f"-{abi}-{abi}-" in name))):
+                continue
+            hashes.add(file["digests"]["sha256"])
+        if not hashes or not all(re.fullmatch(r"[a-f0-9]{64}", h) for h in hashes):
+            raise ValueError(f"Missing or invalid wheel hashes for {package}")
+        lines.append(f"{package}=={version} " + " ".join(f"--hash=sha256:{h}" for h in sorted(hashes)))
+    return "\n".join(lines) + "\n"
 
 
 def main():
     docker_path = Path("Dockerfile")
     docker = docker_path.read_text()
-    go_image = re.search(r"^FROM golang:(\d+\.\d+\.\d+)-alpine(\d+\.\d+) AS builder$", docker, re.M)
-    python_image = re.search(r"^FROM python:(\d+\.\d+\.\d+)-alpine(\d+\.\d+)$", docker, re.M)
+    go_image = re.search(r"^FROM golang:(\d+\.\d+\.\d+)-alpine(\d+\.\d+)@sha256:[a-f0-9]{64} AS builder$", docker, re.M)
+    python_image = re.search(r"^FROM python:(\d+\.\d+\.\d+)-alpine(\d+\.\d+)@sha256:[a-f0-9]{64} AS python-base$", docker, re.M)
     ffmpeg_images = re.findall(r"^COPY --from=mwader/static-ffmpeg:(\S+) /ff(?:mpeg|probe) +/usr/local/bin/$", docker, re.M)
     tools_path = Path(".tool-versions")
     tools = tools_path.read_text()
@@ -147,29 +174,31 @@ def main():
         raise ValueError("Refusing to downgrade Go")
     go_alpine = latest_alpine("golang", go_version, go_image[2])
     python_version, python_alpine = latest_python(python_image[1], python_image[2])
-    ffmpeg = latest_ffmpeg(ffmpeg_images[0])
+    ffmpeg = latest_ffmpeg(ffmpeg_images[0].split("@")[0])
     lint_version = latest_golangci_lint(lint_pin[1])
     yt_version, checksum = latest_yt_dlp()
-    current_yt = re.search(r"releases/download/(\d{4}\.\d{2}\.\d{2})/yt-dlp", docker)
+    current_yt = re.search(r"^ARG YTDLP_VERSION=(\d{4}\.\d{2}\.\d{2})$", docker, re.M)
     if not current_yt or yt_version < current_yt[1]:
         raise ValueError("Unrecognized yt-dlp pin or attempted downgrade")
-    docker = replace_once(docker, r"^FROM golang:.* AS builder$",
-                          f"FROM golang:{go_version}-alpine{go_alpine} AS builder")
-    docker = replace_once(docker, r"^FROM python:.*$",
-                          f"FROM python:{python_version}-alpine{python_alpine}")
+    go_pin = image_pin("library/golang", f"{go_version}-alpine{go_alpine}")
+    python_pin = image_pin("library/python", f"{python_version}-alpine{python_alpine}")
+    ffmpeg_pin = image_pin("mwader/static-ffmpeg", ffmpeg)
+    requirements = Path("requirements.txt")
+    wheels = python_pins(requirements.read_text(), python_version)
+    docker = replace_once(docker, r"^FROM golang:.* AS builder$", f"FROM golang:{go_pin} AS builder")
+    docker = replace_once(docker, r"^FROM python:.*$", f"FROM python:{python_pin} AS python-base")
     for binary in ("ffmpeg", "ffprobe"):
         docker = replace_once(docker, rf"^COPY --from=mwader/static-ffmpeg:\S+ /{binary} +/usr/local/bin/$",
-                              f"COPY --from=mwader/static-ffmpeg:{ffmpeg} /{binary} /usr/local/bin/")
-    docker = replace_once(docker, r"https://github\.com/yt-dlp/yt-dlp/releases/download/[^/]+/yt-dlp",
-                          f"https://github.com/yt-dlp/yt-dlp/releases/download/{yt_version}/yt-dlp")
-    docker = replace_once(docker, r'[0-9a-f]{64} /usr/local/bin/yt-dlp',
-                          f"{checksum} /usr/local/bin/yt-dlp")
+                              f"COPY --from=mwader/static-ffmpeg:{ffmpeg_pin} /{binary} /usr/local/bin/")
+    docker = replace_once(docker, r"^ARG YTDLP_VERSION=.*$", f"ARG YTDLP_VERSION={yt_version}")
+    docker = replace_once(docker, r"^ARG YTDLP_SHA256=[0-9a-f]{64}$", f"ARG YTDLP_SHA256={checksum}")
     mod_path = Path("go.mod")
     mod = replace_once(mod_path.read_text(), r"^go \S+$", f"go {go_version}")
     tools = replace_once(tools, r"^golang \S+$", f"golang {go_version}")
     tools = replace_once(tools, r"^golangci-lint \S+$", f"golangci-lint {lint_version}")
     # Resolve and verify every upstream artifact before changing any files.
     docker_path.write_text(docker)
+    requirements.write_text(wheels)
     mod_path.write_text(mod)
     tools_path.write_text(tools)
     print(f"Go {go_version}; Python {python_version}; FFmpeg image {ffmpeg}; "

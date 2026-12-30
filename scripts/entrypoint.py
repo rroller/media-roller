@@ -46,11 +46,12 @@ def configure():
     if not downloads.is_dir() or not os.access(downloads, os.R_OK | os.W_OK | os.X_OK):
         raise ValueError("Grant PUID and PGID read/write access to the MR_DOWNLOAD_DIR mount")
 
-    # yt-dlp replaces its executable during nightly updates. Keep that writable
-    # copy and the downloader caches private to the configured user.
+    # Keep caches private. Only opt-in nightly updates need a mutable executable.
     if uid != 0:
         home = Path(tempfile.mkdtemp(prefix="media-roller-", dir="/tmp"))
         os.environ["HOME"] = str(home)
+        if os.environ.get("MR_YTDLP_AUTO_UPDATE", "").lower() != "true":
+            return
         (home / "bin").mkdir(mode=0o700)
         tool = home / "bin" / "yt-dlp"
         shutil.copyfile("/usr/local/bin/yt-dlp", tool)

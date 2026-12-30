@@ -1,61 +1,46 @@
 package media
 
 import (
-	"bytes"
-	"github.com/rs/zerolog/log"
-	"io"
+	"context"
 	"media-roller/src/utils"
 	"os"
 	"os/exec"
-	"sync"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/rs/zerolog/log"
 )
 
-var CachedYtDlpVersion = ""
+var cachedYtDlpVersion atomic.Value
 
-func UpdateYtDlp() error {
-	log.Info().Msgf("Updateing yt-dlp")
-
-	cmd := exec.Command("yt-dlp",
-		"--update",
-		"--update-to", "nightly",
-	)
-
-	var stdoutBuf, stderrBuf bytes.Buffer
-	stdoutIn, _ := cmd.StdoutPipe()
-	stderrIn, _ := cmd.StderrPipe()
-
-	var errStdout, errStderr error
-	stdout := io.MultiWriter(os.Stdout, &stdoutBuf)
-	stderr := io.MultiWriter(os.Stderr, &stderrBuf)
-
-	err := cmd.Start()
-	if err != nil {
-		log.Error().Msgf("Error starting command: %v", err)
-		return err
+// RunYtDlpUpdater preserves the legacy nightly channel only for explicit opt-ins.
+func RunYtDlpUpdater(ctx context.Context) {
+	if !strings.EqualFold(os.Getenv("MR_YTDLP_AUTO_UPDATE"), "true") {
+		return
 	}
-
-	var wg sync.WaitGroup
-
-	wg.Go(func() {
-		_, errStdout = io.Copy(stdout, stdoutIn)
-	})
-
-	_, errStderr = io.Copy(stderr, stderrIn)
-	wg.Wait()
-
-	err = cmd.Wait()
-	if err != nil {
-		log.Error().Msgf("cmd.Run() failed with %s", err)
-		return err
-	} else if errStdout != nil {
-		log.Error().Msgf("failed to capture stdout: %v", errStdout)
-	} else if errStderr != nil {
-		log.Error().Msgf("failed to capture stderr: %v", errStderr)
+	log.Warn().Msg("Nightly updates enabled. The running yt-dlp can differ from the verified image.")
+	ticker := time.NewTicker(12 * time.Hour)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		updateNightly(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
+}
 
-	log.Info().Msgf("Done updating yt-dlp. Version=%s", GetInstalledVersion())
-
-	return nil
+func updateNightly(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "yt-dlp", "--update", "--update-to", "nightly")
+	if err := cmd.Run(); err != nil {
+		log.Error().Err(err).Msg("Failed to update yt-dlp")
+		return
+	}
+	log.Info().Msgf("yt-dlp version: %s", GetInstalledVersion())
 }
 
 func GetInstalledVersion() string {
@@ -63,6 +48,6 @@ func GetInstalledVersion() string {
 	if version == "" {
 		version = "unknown"
 	}
-	CachedYtDlpVersion = version
+	cachedYtDlpVersion.Store(version)
 	return version
 }

@@ -47,7 +47,7 @@ func Index(w http.ResponseWriter, _ *http.Request) {
 	}
 	data := map[string]any{
 		"media":        medias,
-		"ytDlpVersion": CachedYtDlpVersion,
+		"ytDlpVersion": cachedYtDlpVersion.Load(),
 	}
 	if err := fetchIndexTmpl.Execute(w, data); err != nil {
 		log.Error().Msgf("Error rendering template: %v", err)
@@ -91,7 +91,7 @@ func FetchMedia(w http.ResponseWriter, r *http.Request) {
 		"mp3":          req.mp3,
 		"media":        media,
 		"error":        ytdlpErrorMessage,
-		"ytDlpVersion": CachedYtDlpVersion,
+		"ytDlpVersion": cachedYtDlpVersion.Load(),
 	}
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {

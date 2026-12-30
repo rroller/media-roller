@@ -1,6 +1,4 @@
-FROM golang:1.27.5-alpine3.25 AS builder
-
-RUN apk add --no-cache curl
+FROM golang:1.27.5-alpine3.25@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder
 
 WORKDIR /app
 
@@ -13,40 +11,33 @@ RUN go mod download
 RUN go build -x -o media-roller ./src
 
 # yt-dlp needs python
-FROM python:3.15.3-alpine3.25
+FROM python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b AS python-base
 
+FROM python-base AS verifier
+RUN apk add --no-cache gpg gpgv
+COPY scripts/verify_yt_dlp.py scripts/yt-dlp.asc /verify/
+ARG YTDLP_VERSION=2026.12.12
+ARG YTDLP_SHA256=64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf
+RUN python /verify/verify_yt_dlp.py "$YTDLP_VERSION" "$YTDLP_SHA256" /yt-dlp
+
+FROM python-base
 # This is where the downloaded files will be saved in the container.
 ENV MR_DOWNLOAD_DIR="/download"
 
-RUN apk add --update --no-cache \
-    # https://github.com/yt-dlp/yt-dlp/issues/14404 \
-    deno \
-    curl \
-    gcc \
-    musl-dev \
-    python3-dev \
-    libffi-dev
+RUN apk add --no-cache deno curl
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r /tmp/requirements.txt
+COPY --from=verifier --chmod=0555 /yt-dlp /usr/local/bin/yt-dlp
 
 # https://hub.docker.com/r/mwader/static-ffmpeg/tags
 # https://github.com/wader/static-ffmpeg
-COPY --from=mwader/static-ffmpeg:9.1-1 /ffmpeg /usr/local/bin/
-COPY --from=mwader/static-ffmpeg:9.1-1 /ffprobe /usr/local/bin/
+COPY --from=mwader/static-ffmpeg:9.1-1@sha256:52d9dd0ea1d6521e6205634f27bb187860b1c5a4bb8f7f1279aded27184ae138 /ffmpeg /usr/local/bin/
+COPY --from=mwader/static-ffmpeg:9.1-1@sha256:52d9dd0ea1d6521e6205634f27bb187860b1c5a4bb8f7f1279aded27184ae138 /ffprobe /usr/local/bin/
 COPY --from=builder /app/media-roller /app/media-roller
 COPY templates /app/templates
 COPY static /app/static
 
 WORKDIR /app
-
-RUN pip install curl_cffi --upgrade --pre
-RUN pip install -U yt-dlp-ejs
-
-# Get new releases here https://github.com/yt-dlp/yt-dlp/releases
-RUN curl -L https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp -o /usr/local/bin/yt-dlp && \
-    echo "64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf /usr/local/bin/yt-dlp" | sha256sum -c - && \
-    chmod a+rx /usr/local/bin/yt-dlp
-
-# Keep the checksum-verified release during builds to avoid unauthenticated
-# GitHub API rate limits. The app updates to nightly at startup and every 12 hours.
 
 # Sanity check
 RUN yt-dlp --version && \
@@ -59,6 +50,6 @@ RUN --mount=type=tmpfs,target=/tmp \
     PUID=99 PGID=100 UMASK=002 MR_DOWNLOAD_DIR=/tmp/download \
     python3 -I /app/entrypoint.py /bin/sh -ec 'touch /tmp/download/check && \
     test "$(stat -c %u:%g:%a /tmp/download/check)" = "99:100:664" && \
-    test -w "$(command -v yt-dlp)" && yt-dlp --version'
+    test ! -w "$(command -v yt-dlp)" && yt-dlp --version'
 
 ENTRYPOINT ["python3", "-I", "/app/entrypoint.py", "/app/media-roller"]

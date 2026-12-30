@@ -40,8 +40,7 @@ func main() {
 		log.Panic().Msgf("%s\n", err.Error())
 	}
 
-	media.GetInstalledVersion()
-	go startYtDlpUpdater()
+	log.Info().Msgf("yt-dlp version: %s", media.GetInstalledVersion())
 
 	// The HTTP Server
 	server := &http.Server{Addr: ":3000", Handler: router}
@@ -49,6 +48,7 @@ func main() {
 	// Server run context
 	serverCtx, serverStopCtx := context.WithCancel(context.Background())
 	go media.RunCleanup(serverCtx)
+	go media.RunYtDlpUpdater(serverCtx)
 
 	// Listen for syscall signals for process to interrupt/quit
 	sig := make(chan os.Signal, 1)
@@ -84,29 +84,6 @@ func main() {
 	// Wait for server context to be stopped
 	<-serverCtx.Done()
 	log.Info().Msgf("Shutdown complete")
-}
-
-// startYtDlpUpdater will update the yt-dlp to the latest nightly version ever few hours
-func startYtDlpUpdater() {
-	log.Info().Msgf("yt-dlp version: %s", media.GetInstalledVersion())
-	ticker := time.NewTicker(12 * time.Hour)
-
-	// Do one update now
-	_ = media.UpdateYtDlp()
-
-	quit := make(chan struct{})
-	go func() {
-		for {
-			select {
-			case <-ticker.C:
-				_ = media.UpdateYtDlp()
-				log.Info().Msgf("yt-dlp version: %s", media.GetInstalledVersion())
-			case <-quit:
-				ticker.Stop()
-				return
-			}
-		}
-	}()
 }
 
 func fileServer(r chi.Router, public string, static string) {
