@@ -86,17 +86,21 @@ func redditImageFallback(source *url.URL, diagnostics diagnosticTail) string {
 
 // Use curl's Netscape cookie and proxy support, including SOCKS. Only the
 // server sets flags and paths. Never log the URL, credentials or diagnostics.
-func downloadImage(ctx context.Context, source, dir, id, cookieFile, proxy string) (string, error) {
-	tmp := filepath.Join(dir, ".image.part")
+func curlArgs(tmp, cookieFile, proxy string) []string {
 	args := []string{"--disable", "--silent", "--fail", "--globoff", "--location", "--max-redirs", "5",
-		"--proto", "=http,https", "--proto-redir", "=http,https", "--output", tmp,
-		"--header", "Accept: image/gif,image/png,image/jpeg,image/webp"}
+		"--proto", "=http,https", "--proto-redir", "=http,https", "--output", tmp}
 	if cookieFile != "" {
 		args = append(args, "--cookie", cookieFile)
 	}
 	if proxy != "" {
 		args = append(args, "--proxy", proxy)
 	}
+	return args
+}
+
+func downloadImage(ctx context.Context, source, dir, id, cookieFile, proxy string) (string, error) {
+	tmp := filepath.Join(dir, ".image.part")
+	args := append(curlArgs(tmp, cookieFile, proxy), "--header", "Accept: image/gif,image/png,image/jpeg,image/webp")
 	if u, err := url.Parse(source); err == nil && redditImageURL(u) != "" {
 		args = append(args, "--referer", "https://www.reddit.com/")
 	}

@@ -1,5 +1,5 @@
 # Media Roller
-Download videos, images and animated GIFs from your phone or browser.
+Download videos, MP3 audio, images, animated GIFs and Reddit galleries from your phone or browser.
 Paste a link into the web form to preview and save the file, or send the link
 to the API from a shortcut. Videos default to MP4. Images keep their original format.
 
@@ -44,6 +44,22 @@ The files are saved to the /download directory which you can mount as needed.
 * `MR_MAX_CONCURRENT_DOWNLOADS` limits concurrent download jobs. Defaults to `3`.
 * `MR_DOWNLOAD_TIMEOUT` sets the time limit per job. Defaults to `30m`.
 * `MR_AUTO_DELETE_DAYS` sets how many days to keep downloads. Defaults to `0` (keep indefinitely).
+
+## Using the download library
+
+Paste a link, choose **Auto** for the usual video or image download or
+**MP3 audio** to extract an audio track, then press **Download**. The
+library puts new downloads first. Search by title, site or file type.
+Play video or audio inline, open the source site, or download a saved file.
+Deleting a gallery or playlist removes every file in that download.
+
+Video thumbnails are generated locally with FFmpeg. Cards show the title
+when available, the file size and the time the download was saved. Older
+downloads use existing yt-dlp metadata, falling back to the filename and
+folder timestamp. Source links omit credentials, URL fragments and query
+parameters except for YouTube's video ID. Links that require signed query
+parameters may no longer open directly. Anyone with access to the library
+can see the displayed titles and links.
 
 ## Download progress
 
@@ -230,9 +246,33 @@ Direct images bypass video conversion, even with `preset=ios`. GIFs keep
 their animation and timing. The web page shows a preview, and tapping the
 filename downloads the original file. Cookie and proxy settings still apply.
 
-Single-image Reddit posts work when yt-dlp resolves the post to an image on
-`i.redd.it` or `preview.redd.it`. For galleries or posts that fail to resolve,
-open the individual image and share its direct URL.
+## Reddit galleries
+
+Paste a `reddit.com/gallery/…` link or a Reddit post permalink. For a gallery,
+the web form shows each image in post order. Open an image to see it full
+size, use its numbered download link or choose **Download ZIP** for the full
+set. If any image fails, retry the post. Incomplete galleries stay out of the
+library. Single-image posts and Reddit videos still return a single file.
+
+For a gallery, `/api/download` streams a ZIP by default. Add `item=2` to get
+only the second image. The iPhone shortcut (`preset=ios`) receives the first
+image by default. Add `archive=zip` to request the full gallery instead.
+The server downloads the complete gallery once for each preset.
+
+Reddit must allow access to the post and its images. If a share link fails,
+try the full post permalink, check your [cookies](#cookies), or share an
+individual image link from `i.redd.it` or `preview.redd.it`.
+
+## MP3 audio
+
+Use `preset=mp3` for a source with an audio track. Media Roller asks yt-dlp
+for the best available audio and uses FFmpeg to convert it when necessary.
+You can also specify `--audio-quality`. Existing `-x` and `--audio-format`
+requests still work.
+
+```
+/api/download?preset=mp3&url=https%3A%2F%2Fexample.com%2Fvideo
+```
 
 ## Supported download options
 
@@ -243,6 +283,8 @@ especially `&` and `+` inside links or format expressions.
 | Purpose | Query parameters |
 | --- | --- |
 | iPhone compatibility | `preset=ios` |
+| MP3 download | `preset=mp3` |
+| Gallery API response | `item=2` (one-based) or `archive=zip` |
 | Format and sort order | `--format` or `-f`, `--format-sort` or `-S` |
 | Conversion | `--merge-output-format` (e.g. `mp4/mkv`), `--recode-video` (one format) |
 | Audio | `--extract-audio` or `-x`, `--audio-format` (e.g. `mp3`), `--audio-quality` (0–10 or a bitrate like `192K`) |

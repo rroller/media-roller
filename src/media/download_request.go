@@ -21,7 +21,7 @@ type downloadRequest struct {
 	mergeFormat, recodeVideo      string
 	audioFormat, audioQuality     string
 	playlistItems                 string
-	ios, extractAudio             bool
+	ios, mp3, extractAudio        bool
 	noPlaylist, noCookies         bool
 	embedMetadata, embedThumbnail bool
 }
@@ -90,10 +90,14 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 			if value == "" {
 				continue
 			}
-			if !strings.EqualFold(value, "ios") {
+			switch strings.ToLower(value) {
+			case "ios":
+				req.ios = true
+			case "mp3":
+				req.mp3 = true
+			default:
 				return downloadRequest{}, errors.New("unsupported download preset")
 			}
-			req.ios = true
 		case fields[key] != nil:
 			if *fields[key] != "" || strings.TrimSpace(value) == "" {
 				return downloadRequest{}, errors.New("duplicate or empty download option " + key)
@@ -106,6 +110,13 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 			*switches[key] = true
 		}
 		cacheArgs[key] = value
+	}
+	if req.mp3 {
+		if req.recodeVideo != "" || req.mergeFormat != "" || (req.audioFormat != "" && req.audioFormat != "mp3") {
+			return downloadRequest{}, errors.New("preset=mp3 cannot be combined with other output formats")
+		}
+		req.extractAudio, req.audioFormat = true, "mp3"
+		req.format = cmp.Or(req.format, "bestaudio/best")
 	}
 	cacheURL := req.mediaURL
 	if bareDomain.MatchString(req.mediaURL) {

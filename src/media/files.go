@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-
-	"github.com/dustin/go-humanize"
 )
 
 // Existing download directories may contain separate yt-dlp format streams,
@@ -21,11 +19,13 @@ func isMediaFile(id, name string) bool {
 	// GIF downloads working and ignore video thumbnails in the same folder.
 	ext := filepath.Ext(name)
 	if imageExtension(ext) {
-		return strings.EqualFold(ext, ".gif") || name == id+ext
+		return strings.EqualFold(ext, ".gif") || name == id+ext || galleryFilename(id, strings.TrimSuffix(name, ext))
+	}
+	if audioExtension(ext) {
+		return true
 	}
 	switch strings.ToLower(ext) {
-	case ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".flv", ".ts", ".3gp", ".ogv",
-		".aac", ".aiff", ".alac", ".flac", ".m4a", ".mka", ".mp3", ".ogg", ".opus", ".vorbis", ".wav", ".weba":
+	case ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".flv", ".ts", ".3gp", ".ogv":
 		return true
 	}
 	return false
@@ -55,7 +55,7 @@ func listMedia(dir, id string) ([]Media, error) {
 		if !info.Mode().IsRegular() || info.Size() == 0 {
 			continue
 		}
-		files = append(files, Media{Id: id, Name: entry.Name(), SizeInBytes: info.Size(), HumanSize: humanize.Bytes(uint64(info.Size()))})
+		files = append(files, Media{Position: len(files) + 1, Id: id, Name: entry.Name(), SizeInBytes: info.Size()})
 	}
 	return files, nil
 }
