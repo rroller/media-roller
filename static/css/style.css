@@ -90,7 +90,9 @@ body { background-color: #43464a; }
 
 .library-heading { margin: 0 0 .75rem; }
 #library-search input { width: min(40vw, 15rem); min-height: 2.25rem; font-size: .9rem; }
-#download-count { font-size: .85rem; color: var(--muted); padding-left: .3rem; }
+.library-pages { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-top: .75rem; color: var(--muted); }
+.home .library-pages a { padding: .65rem .25rem; color: var(--accent); font-weight: 600; }
+#library-content[aria-busy="true"] { opacity: .65; }
 .media-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));

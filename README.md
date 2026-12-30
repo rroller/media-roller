@@ -94,12 +94,22 @@ docker buildx imagetools inspect "$image" --format '{{ json .SBOM }}'
 
 Paste a link, choose a [download preset](#download-presets), then press
 **Download**. Leave **Auto** selected for the usual video or image download.
-The library puts new downloads first. Search by title, site or file type.
-Play video or audio inline, open the source site, or download a saved file.
+The library shows 12 downloads per page, ordered by the most recently
+modified download folders. Use **Previous** and **Next** to browse, or search
+by title, site or file type across all pages. Play video or audio inline,
+open the source site, or download a saved file.
 Deleting a gallery or playlist removes every file in that download.
 
-Video thumbnails are generated locally with FFmpeg. Cards show the title
-when available, the file size and the time the download was saved. Older
+The server sends the form before reading the download drive. It caches
+the folder list and recently viewed metadata for up to a minute between
+requests. Downloads, deletions and cleanup refresh the list. The first
+search for an uncommon term may need to read the whole library.
+
+Video thumbnails load as you scroll. Media Roller uses FFmpeg to create
+them on demand and reuses up to 128 previews in memory (at most 16 MiB of
+JPEG data). It leaves the download folders and retention dates unchanged.
+Cards show the title when available, the file size and the time the
+download was saved. Older
 downloads use existing yt-dlp metadata, falling back to the filename and
 folder timestamp. Source links omit credentials, URL fragments and query
 parameters except for YouTube's video ID. Links that require signed query

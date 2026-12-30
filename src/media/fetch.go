@@ -30,28 +30,49 @@ type Media struct {
 
 const noAudio = "This link has no audio. Choose Auto to download images."
 
-var fetchIndexTmpl = template.Must(template.New("index.html").Funcs(template.FuncMap{"library": library}).ParseFS(templates.Files, "media/index.html"))
+var fetchIndexTmpl = template.Must(template.New("index.html").ParseFS(templates.Files, "media/index.html"))
 
 // Where the media files are saved. Always has a trailing slash
 var downloadDir = getDownloadDir()
 var idCharSet = regexp.MustCompile(`^[a-zA-Z0-9]+$`).MatchString
 
-func Index(w http.ResponseWriter, _ *http.Request) {
-	var medias []Media
-	if isMediaListEnabled() {
-		var err error
-		medias, err = getAllMedia()
-		if err != nil {
-			log.Error().Err(err).Msg("Unable to list downloaded media")
+func Index(w http.ResponseWriter, r *http.Request) {
+	params := r.URL.Query()
+	data := map[string]any{"ytDlpVersion": cachedYtDlpVersion.Load()}
+	partial := params.Get("library") == "1"
+	if !partial {
+		// Send the download form before touching a potentially sleeping disk.
+		if err := fetchIndexTmpl.ExecuteTemplate(w, "header", data); err != nil {
+			log.Error().Err(err).Msg("Unable to render the download form")
+			return
 		}
+		_ = http.NewResponseController(w).Flush()
 	}
-	data := map[string]any{
-		"media":        medias,
-		"ytDlpVersion": cachedYtDlpVersion.Load(),
+	if isMediaListEnabled() {
+		page, err := browseLibrary(r.Context(), params)
+		if err != nil {
+			if r.Context().Err() != nil {
+				return
+			}
+			log.Error().Err(err).Msg("Unable to list downloaded media")
+			if partial {
+				http.Error(w, "Unable to load downloads", http.StatusInternalServerError)
+				return
+			}
+			data["error"] = "Could not load downloads. Refresh to try again."
+		}
+		data["page"], data["cards"], data["pageSize"] = page, page.Cards, libraryPageSize
 	}
-	if err := fetchIndexTmpl.Execute(w, data); err != nil {
-		log.Error().Msgf("Error rendering template: %v", err)
-		http.Error(w, "Internal error", http.StatusInternalServerError)
+	name := "body"
+	if partial {
+		if data["page"] == nil {
+			http.NotFound(w, r)
+			return
+		}
+		name = "cards"
+	}
+	if err := fetchIndexTmpl.ExecuteTemplate(w, name, data); err != nil {
+		log.Error().Err(err).Msg("Unable to render downloads")
 	}
 }
 
@@ -69,6 +90,7 @@ func DeleteMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	invalidateLibrary()
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -91,7 +113,7 @@ func FetchMedia(w http.ResponseWriter, r *http.Request) {
 		"preset":       req.preset,
 		"clipStart":    req.clipStart,
 		"clipDuration": req.clipDuration,
-		"media":        media,
+		"cards":        library(media),
 		"error":        ytdlpErrorMessage,
 		"ytDlpVersion": cachedYtDlpVersion.Load(),
 	}
@@ -208,6 +230,7 @@ func (job *downloadJob) loadOrDownload(req downloadRequest) ([]Media, string, er
 	if len(medias) == 0 {
 		return nil, "No playable media was downloaded. Check the link and try again.", errors.New("no completed media")
 	}
+	invalidateLibrary()
 	return medias, "", nil
 }
 
@@ -291,31 +314,6 @@ func getMediaDirectory(id string) string {
 
 func getAllFilesForId(id string) ([]Media, error) {
 	return listMedia(getMediaDirectory(id), id)
-}
-
-// getAllMedia returns every downloaded media file.
-func getAllMedia() ([]Media, error) {
-	entries, err := os.ReadDir(downloadDir)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	var medias []Media
-	for _, entry := range entries {
-		if !entry.IsDir() || !isValidId(entry.Name()) {
-			continue
-		}
-		files, err := getAllFilesForId(entry.Name())
-		if err != nil {
-			log.Warn().Err(err).Str("id", entry.Name()).Msg("Skipping unreadable download")
-			continue
-		}
-		medias = append(medias, files...)
-	}
-	return medias, nil
 }
 
 func GetMD5Hash(url string, args map[string]string) string {

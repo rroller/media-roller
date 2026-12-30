@@ -1,22 +1,17 @@
 package media
 
 import (
-	"bytes"
 	"cmp"
-	"context"
 	"encoding/json"
 	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/dustin/go-humanize"
-	"golang.org/x/sync/semaphore"
 )
 
 const detailsName = ".media.info.json"
@@ -94,70 +89,37 @@ type libraryCard struct {
 func (card libraryCard) Timestamp() string { return card.SavedAt.UTC().Format(time.RFC3339) }
 func (card libraryCard) Date() string      { return card.SavedAt.UTC().Format("Jan 2, 2006 · 15:04 UTC") }
 
-// Group by download so Delete always describes its full scope. Only page
-// rendering reads the sidecars. File and range requests skip this work.
+// A streamed result or a regular /fetch response contains one download.
 func library(files []Media) []libraryCard {
-	var cards []libraryCard
-	for len(files) > 0 {
-		first := files[0]
-		dir := getMediaDirectory(first.Id)
-		n := 0
-		var size int64
-		for n < len(files) && files[n].Id == first.Id {
-			size += files[n].SizeInBytes
-			n++
-		}
-		d := readDetails(dir, detailsName)
-		base := strings.TrimSuffix(first.Name, filepath.Ext(first.Name))
-		legacy := readDetails(dir, base+".info.json")
-		card := libraryCard{Media: first, Files: files[:n], Size: humanize.Bytes(uint64(size)), SavedAt: d.SavedAt,
-			Title: cmp.Or(d.Title, legacy.Title), Source: cmp.Or(legacy.Source, d.Source)}
-		if card.SavedAt.IsZero() {
-			if info, err := os.Stat(dir); err == nil {
-				card.SavedAt = info.ModTime()
-			}
-		}
-		if u, err := url.Parse(card.Source); err == nil && u.Hostname() != "" {
-			card.Domain = strings.TrimPrefix(u.Hostname(), "www.")
-			if card.Title == "" && first.IsImage() && imageExtension(path.Ext(u.Path)) {
-				card.Title = path.Base(u.Path)
-			}
-		}
-		card.Title = cmp.Or(card.Title, first.Name)
-		cards = append(cards, card)
-		files = files[n:]
+	if len(files) == 0 {
+		return nil
 	}
-	sort.SliceStable(cards, func(i, j int) bool { return cards[i].SavedAt.After(cards[j].SavedAt) })
-	return cards
+	return []libraryCard{cardForDownload(files)}
 }
 
-// Generate previews locally, including for previously downloaded videos.
-// Limit work independently of downloads and let the browser cache the JPEG.
-var posterSlots = semaphore.NewWeighted(2)
-
-func servePoster(w http.ResponseWriter, r *http.Request, file Media) {
-	if file.IsImage() || file.IsAudio() {
-		http.NotFound(w, r)
-		return
+func cardForDownload(files []Media) libraryCard {
+	first := files[0]
+	dir := getMediaDirectory(first.Id)
+	var size int64
+	for _, file := range files {
+		size += file.SizeInBytes
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-	defer cancel()
-	if err := posterSlots.Acquire(ctx, 1); err != nil {
-		http.NotFound(w, r)
-		return
+	d := readDetails(dir, detailsName)
+	base := strings.TrimSuffix(first.Name, filepath.Ext(first.Name))
+	legacy := readDetails(dir, base+".info.json")
+	card := libraryCard{Media: first, Files: files, Size: humanize.Bytes(uint64(size)), SavedAt: d.SavedAt,
+		Title: cmp.Or(d.Title, legacy.Title), Source: cmp.Or(legacy.Source, d.Source)}
+	if card.SavedAt.IsZero() {
+		if info, err := os.Stat(dir); err == nil {
+			card.SavedAt = info.ModTime()
+		}
 	}
-	defer posterSlots.Release(1)
-	filename := filepath.Join(getMediaDirectory(file.Id), file.Name)
-	cmd := mediaCommand(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
-		"-threads", "1", "-i", filename, "-frames:v", "1", "-an", "-vf", "scale=640:360:force_original_aspect_ratio=decrease",
-		"-threads", "1", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1")
-	data, err := cmd.Output()
-	if err != nil || http.DetectContentType(data) != "image/jpeg" {
-		http.NotFound(w, r)
-		return
+	if u, err := url.Parse(card.Source); err == nil && u.Hostname() != "" {
+		card.Domain = strings.TrimPrefix(u.Hostname(), "www.")
+		if card.Title == "" && first.IsImage() && imageExtension(path.Ext(u.Path)) {
+			card.Title = path.Base(u.Path)
+		}
 	}
-	w.Header().Set("Content-Type", "image/jpeg")
-	w.Header().Set("Cache-Control", "private, max-age=86400")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	http.ServeContent(w, r, "preview.jpg", time.Time{}, bytes.NewReader(data))
+	card.Title = cmp.Or(card.Title, first.Name)
+	return card
 }
