@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -26,6 +25,7 @@ func main() {
 		router.Get("/api/download", media.FetchMediaApi)
 		router.Get("/download", media.ServeMedia)
 		router.Post("/media/delete", media.DeleteMedia)
+		router.With(http.NewCrossOriginProtection().Handler).Post("/media/convert", media.ConvertMedia)
 		router.Get("/about", media.AboutIndex)
 	})
 	fileServer(router, "/static", "static/")
@@ -104,11 +104,9 @@ func fileServer(r chi.Router, public string, static string) {
 	}
 
 	r.Get(public+"*", func(w http.ResponseWriter, r *http.Request) {
-		file := strings.Replace(r.RequestURI, public, "/", 1)
-		if _, err := os.Stat(root + file); os.IsNotExist(err) {
-			http.ServeFile(w, r, path.Join(root, "index.html"))
-			return
-		}
+		// Let FileServer resolve the URL path without version query parameters.
+		// Revalidate saved assets when the server image changes.
+		w.Header().Set("Cache-Control", "no-cache")
 		fs.ServeHTTP(w, r)
 	})
 }

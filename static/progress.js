@@ -1,20 +1,45 @@
 (() => {
     const results = document.querySelector('#download-results');
-    // preload="none" still allows browsers to fetch every video poster.
+    // A normal image remains visible on mobile until a tap starts playback.
     const posters = window.IntersectionObserver && new IntersectionObserver(entries => {
         for (const entry of entries) {
             if (!entry.isIntersecting) continue;
-            const video = entry.target;
-            posters.unobserve(video);
-            video.poster = video.dataset.poster;
+            posters.unobserve(entry.target);
+            entry.target.src = entry.target.dataset.poster;
         }
     }, {rootMargin: '120px'});
 
+    results.addEventListener('click', event => {
+        const cover = event.target.closest('.video-cover');
+        if (!cover || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const video = document.createElement('video');
+        video.controls = true;
+        video.playsInline = true;
+        video.src = cover.href;
+        video.setAttribute('aria-label', cover.getAttribute('aria-label'));
+        cover.replaceWith(video);
+        video.play().catch(() => {
+            // Keep native controls available if autoplay was blocked.
+            if (video.error) {
+                video.replaceWith(cover);
+                const message = document.createElement('span');
+                message.className = 'play-error';
+                message.textContent = 'Playback unavailable. Try Convert → iPhone.';
+                cover.querySelector('.play-error')?.remove();
+                cover.append(message);
+            }
+        });
+    });
+
     function refreshLibrary() {
         posters?.disconnect();
-        for (const video of results.querySelectorAll('video[data-poster]:not([poster])')) {
-            if (posters) posters.observe(video);
-            else video.poster = video.dataset.poster;
+        for (const image of results.querySelectorAll('img[data-poster]:not([src])')) {
+            if (posters) posters.observe(image);
+            else image.src = image.dataset.poster;
+        }
+        if (window.HTMLDialogElement) {
+            for (const trigger of results.querySelectorAll('.convert-open')) trigger.hidden = false;
         }
         for (const date of results.querySelectorAll('time[datetime]')) {
             date.textContent = new Date(date.dateTime).toLocaleString(undefined, {dateStyle:'medium', timeStyle:'short'});
@@ -128,8 +153,89 @@
     window.addEventListener('pageshow', updatePreset);
     updatePreset();
 
-    // The regular GET form works without JavaScript or streaming support.
-    if (!window.fetch || !window.TextDecoderStream || !window.ReadableStream) return;
+    const streaming = window.fetch && window.TextDecoderStream && window.ReadableStream;
+    const dialog = document.querySelector('#convert-dialog');
+    const convert = dialog.querySelector('form');
+    const item = convert.elements.namedItem('item');
+    const output = convert.elements.preset;
+    const status = dialog.querySelector('#convert-status');
+    const submit = dialog.querySelector('button[type=submit]');
+    const cancel = dialog.querySelector('button[type=button]');
+
+    function updateConversion() {
+        const audio = item.selectedOptions[0].dataset.audio === 'true';
+        for (const option of output.options) {
+            option.disabled = audio && option.value !== 'mp3';
+        }
+        if (audio) output.value = 'mp3';
+        const timing = convert.querySelector('.clip-fields');
+        timing.hidden = output.value !== 'gif';
+        for (const input of timing.querySelectorAll('input')) input.disabled = timing.hidden;
+        dialog.querySelector('#convert-hint').textContent = output.selectedOptions[0].dataset.hint;
+        status.dataset.stage = '';
+        status.textContent = 'The original stays in your library.';
+    }
+
+    results.addEventListener('click', event => {
+        const trigger = event.target.closest('.convert-open');
+        if (!trigger) return;
+        if (submit.disabled) {
+            dialog.showModal();
+            return;
+        }
+        const card = trigger.closest('.media-card');
+        convert.reset();
+        convert.elements.namedItem('id').value = card.dataset.id;
+        dialog.querySelector('.convert-title').textContent = card.querySelector('h3').textContent;
+        item.replaceChildren(card.querySelector('.convert-items').content.cloneNode(true));
+        item.closest('label').hidden = item.options.length < 2;
+        output.value = 'ios';
+        updateConversion();
+        dialog.showModal();
+    });
+    item.addEventListener('change', updateConversion);
+    output.addEventListener('change', updateConversion);
+    cancel.addEventListener('click', () => dialog.close());
+
+    function showConversion(event) {
+        status.dataset.stage = event.stage;
+        if (event.stage === 'failed') {
+            status.textContent = event.message;
+            if (!dialog.open) dialog.showModal();
+            return true;
+        }
+        if (event.stage === 'completed') {
+            const viewing = dialog.open;
+            dialog.close();
+            addResult(event.html);
+            if (viewing) results.querySelector('.media-card').scrollIntoView({block:'nearest'});
+            return true;
+        }
+        status.textContent = event.stage === 'queued' ? 'Queued…' : 'Converting a copy…';
+        return false;
+    }
+
+    convert.addEventListener('submit', async event => {
+        if (!streaming) return;
+        event.preventDefault();
+        if (submit.disabled) return;
+        const body = new URLSearchParams(new FormData(convert));
+        const controls = convert.querySelectorAll('button[type=submit], select, input:not(:disabled)');
+        for (const control of controls) control.disabled = true;
+        cancel.textContent = 'Run in background';
+        showConversion({stage:'queued'});
+        try {
+            await runJob(convert.action, {method:'POST', body}, showConversion);
+        } catch {
+            showConversion({stage:'failed', message:'Connection lost. Retry to rejoin the conversion.'});
+        } finally {
+            cancel.textContent = 'Cancel';
+            for (const control of controls) control.disabled = false;
+        }
+    });
+
+    // Both forms also work with ordinary HTML responses.
+    if (!streaming) return;
 
     const button = form.querySelector('button');
     const input = form.querySelector('input');
@@ -171,13 +277,11 @@
         return done || failed;
     }
 
-    async function download(fields) {
-        const url = new URL(form.action);
-        url.search = new URLSearchParams(fields);
-        const response = await fetch(url, { headers: { Accept: 'application/x-ndjson' } });
+    async function runJob(url, options, report) {
+        const response = await fetch(url, {...options, headers: { Accept: 'application/x-ndjson' }});
         if (!response.ok) {
-            const message = response.status === 400 ? await response.text() : 'The server could not start the download. Please retry.';
-            show({ stage: 'failed', message });
+            const message = [400, 404].includes(response.status) ? await response.text() : 'The server could not start the job. Please retry.';
+            report({ stage: 'failed', message });
             return;
         }
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -189,7 +293,7 @@
             const lines = pending.split('\n');
             pending = lines.pop();
             for (const line of lines) {
-                if (show(JSON.parse(line))) return;
+                if (report(JSON.parse(line))) return;
             }
         }
     }
@@ -206,7 +310,9 @@
         results.querySelector('[role="alert"]')?.remove();
         show({ stage: 'queued' });
         try {
-            await download(fields);
+            const url = new URL(form.action);
+            url.search = new URLSearchParams(fields);
+            await runJob(url, {}, show);
         } catch {
             show({ stage: 'failed', message: 'Connection lost. Retry to rejoin the download or open the saved file.' });
         } finally {

@@ -43,8 +43,13 @@ func startDownload(req downloadRequest) *downloadJob {
 		return active.(*downloadJob)
 	}
 	release := holdDownload(req.id)
+	releaseInput := func() {}
+	if req.saved != nil {
+		releaseInput = holdDownload(req.saved.file.Id)
+	}
 	go func() {
 		defer release()
+		defer releaseInput()
 		job.files, job.message, job.err = job.loadOrDownload(req)
 		downloads.Delete(req.id)
 		close(job.done)

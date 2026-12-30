@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <title>Media Roller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="/static/css/style.css">
-    <script defer src="/static/progress.js"></script>
+    <link rel="stylesheet" href="/static/css/style.css?v=2">
+    <script defer src="/static/progress.js?v=2"></script>
 </head>
 <body class="home">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -31,21 +31,12 @@
             <select name="preset" aria-label="Download format" aria-describedby="preset-hint">
                 <option value="">Auto</option>
                 <option value="original" {{if eq .preset "original"}}selected{{end}} data-hint="Best available quality. The original format may not play in your browser.">Original</option>
-                <option value="ios" {{if eq .preset "ios"}}selected{{end}} data-hint="MP4 for iPhone Photos. Images and GIFs keep their original format.">iPhone</option>
-                <option value="messaging" {{if eq .preset "messaging"}}selected{{end}} data-hint="Share the full video as an MP4 under 25 MB when possible.">Messaging</option>
-                <option value="mp3" {{if eq .preset "mp3"}}selected{{end}} data-hint="Save just the audio track as an MP3.">MP3 audio</option>
-                <option value="gif" {{if eq .preset "gif"}}selected{{end}} data-hint="Make a looping GIF from up to 15 seconds of video.">GIF clip</option>
-                <option value="data-saver" {{if eq .preset "data-saver"}}selected{{end}} data-hint="Save a smaller MP4 up to 480 pixels tall.">Data saver</option>
+                {{template "formats" .}}
             </select>
             <button type="submit" id="button-submit"><svg class="icon" aria-hidden="true"><use href="#save"/></svg>Download</button>
             <div id="preset-hint" role="status"></div>
-            <div id="gif-clip">
-                <label>Start (seconds)
-                    <input type="number" name="start" min="0" max="86400" value="{{or .clipStart 0}}" inputmode="numeric">
-                </label>
-                <label>Duration (1–15 s)
-                    <input type="number" name="duration" min="1" max="15" value="{{or .clipDuration 5}}" inputmode="numeric">
-                </label>
+            <div class="clip-fields" id="gif-clip">
+                {{template "timing" .}}
             </div>
         </form>
         <div id="job-progress" hidden>
@@ -69,7 +60,7 @@
             <div id="library-content">
             {{$cards := .cards}}
             <div class="media-grid">
-                {{range $card := $cards}}
+                {{range $index, $card := $cards}}
                 <article class="media-card" data-id="{{.Id}}">
                     <div class="previews {{if gt (len .Files) 1}}multiple{{end}}">
                     {{range .Files}}
@@ -82,7 +73,15 @@
                             <svg class="audio-art" viewBox="0 0 160 60" aria-hidden="true"><path d="M4 27v6m8-14v22m8-16v10m8-19v28m8-33v38m8-27v16m8-23v30m8-38v46m8-31v16m8-22v28m8-36v44m8-48v52m8-34v16m8-23v30m8-25v20m8-29v38m8-31v24m8-18v12m8-16v20m8-14v8"/></svg>
                             <audio controls preload="none" src="/download?id={{.Id}}&amp;item={{.Position}}&amp;inline=1"></audio>
                         {{else}}
-                            <video controls playsinline preload="none" data-poster="/download?id={{.Id}}&amp;item={{.Position}}&amp;poster=1" src="/download?id={{.Id}}&amp;item={{.Position}}&amp;inline=1"></video>
+                            <a class="video-cover" href="/download?id={{.Id}}&amp;item={{.Position}}&amp;inline=1" aria-label="Play {{$card.Title}}">
+                                {{if and (lt $index 2) (eq .Position 1)}}
+                                <img src="/download?id={{.Id}}&amp;item={{.Position}}&amp;poster=1" alt="">
+                                {{else}}
+                                <img data-poster="/download?id={{.Id}}&amp;item={{.Position}}&amp;poster=1" alt="">
+                                <noscript><img loading="lazy" src="/download?id={{.Id}}&amp;item={{.Position}}&amp;poster=1" alt=""></noscript>
+                                {{end}}
+                                <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="26" fill="#000" opacity=".62"/><path d="M21 15v22l17-11z" fill="#fff"/></svg>
+                            </a>
                         {{end}}
                         {{if gt (len $card.Files) 1}}
                             <a class="save-item" aria-label="Download item {{.Position}}" href="/download?id={{.Id}}&amp;item={{.Position}}" download>
@@ -106,6 +105,14 @@
                                 <svg class="icon" aria-hidden="true"><use href="#save"/></svg>{{if .IsGallery}}Download ZIP{{else}}Download{{end}}
                             </a>
                             {{else}}<span>{{len .Files}} files</span>{{end}}
+                            {{with .ConvertibleFiles}}
+                            <button class="convert-open" type="button" aria-haspopup="dialog" hidden>
+                                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Convert
+                            </button>
+                            <template class="convert-items">
+                                {{range .}}<option value="{{.Position}}" data-audio="{{.IsAudio}}">{{.Position}} · {{.Name}}</option>{{end}}
+                            </template>
+                            {{end}}
                             <form action="/media/delete" method="POST" onsubmit="return confirm('Delete this download and all its files?');">
                                 <input type="hidden" name="id" value="{{.Id}}">
                                 <button type="submit" aria-label="Delete {{.Title}}" title="Delete download"><svg class="icon" aria-hidden="true"><use href="#trash"/></svg></button>
@@ -131,6 +138,39 @@
     {{end}}
     </div>
 </main>
+<dialog id="convert-dialog" aria-labelledby="convert-heading">
+    <form id="convert-form" action="/media/convert" method="POST">
+        <h2 id="convert-heading">Convert a copy</h2>
+        <p class="convert-title"></p>
+        <input type="hidden" name="id">
+        <label hidden>Saved file<select name="item"></select></label>
+        <label>Format<select name="preset" aria-describedby="convert-hint">{{template "formats" .}}</select></label>
+        <div class="clip-fields">{{template "timing" .}}</div>
+        <p id="convert-hint"></p>
+        <p role="status" id="convert-status">The original stays in your library.</p>
+        <div class="convert-actions">
+            <button type="button">Cancel</button>
+            <button type="submit">Convert</button>
+        </div>
+    </form>
+</dialog>
 <footer><a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> {{.ytDlpVersion}}</footer>
 </body>
 </html>{{end}}
+
+{{define "formats"}}
+                <option value="ios" {{if eq .preset "ios"}}selected{{end}} data-hint="MP4 for iPhone Photos. Images and GIFs keep their original format.">iPhone</option>
+                <option value="messaging" {{if eq .preset "messaging"}}selected{{end}} data-hint="Share the full video as an MP4 under 25 MB when possible.">Messaging</option>
+                <option value="mp3" {{if eq .preset "mp3"}}selected{{end}} data-hint="Save just the audio track as an MP3.">MP3 audio</option>
+                <option value="gif" {{if eq .preset "gif"}}selected{{end}} data-hint="Make a looping GIF from up to 15 seconds of video.">GIF clip</option>
+                <option value="data-saver" {{if eq .preset "data-saver"}}selected{{end}} data-hint="Save a smaller MP4 up to 480 pixels tall.">Data saver</option>
+{{end}}
+
+{{define "timing"}}
+                <label>Start (seconds)
+                    <input type="number" name="start" min="0" max="86400" value="{{or .clipStart 0}}" inputmode="numeric">
+                </label>
+                <label>Duration (1–15 s)
+                    <input type="number" name="duration" min="1" max="15" value="{{or .clipDuration 5}}" inputmode="numeric">
+                </label>
+{{end}}

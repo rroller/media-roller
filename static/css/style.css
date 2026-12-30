@@ -59,7 +59,7 @@ body { background-color: #43464a; }
     gap: .5rem;
     margin-top: .75rem;
 }
-.url-field, .home select, #library-search input, #gif-clip input {
+.url-field, .home select, #library-search input, .clip-fields input {
     color-scheme: light;
     color: #495057;
     border: 1px solid #ced4da;
@@ -85,8 +85,8 @@ body { background-color: #43464a; }
 #button-submit:hover { background: #0069d9; }
 #preset-hint, #gif-clip { grid-column: 1 / -1; font-size: .9rem; color: var(--muted); }
 #preset-hint:empty, #download-form:has(option:checked:not([value="gif"])) #gif-clip { display: none; }
-#gif-clip { display: grid; grid-template-columns: repeat(2, minmax(0, 11rem)); gap: .5rem; }
-#gif-clip input { display: block; width: 100%; margin-top: .25rem; font-size: 1rem; }
+.clip-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 11rem)); gap: .5rem; }
+.clip-fields input { display: block; width: 100%; margin-top: .25rem; font-size: 1rem; }
 
 .library-heading { margin: 0 0 .75rem; }
 #library-search input { width: min(40vw, 15rem); min-height: 2.25rem; font-size: .9rem; }
@@ -239,3 +239,36 @@ body { background-color: #43464a; }
         background: #303336;
     }
 }
+
+.video-cover { display: grid; place-items: center; }
+.video-cover img { inset: 0; object-fit: contain; }
+.video-cover svg { position: relative; }
+.video-cover:focus-visible { outline-offset: -3px; }
+.actions .convert-open {
+    width: auto;
+    padding: .5rem 0;
+    font-size: .9rem;
+    font-weight: 600;
+    color: var(--accent);
+    gap: .35rem;
+}
+.actions .convert-open:hover { color: #fff; }
+#convert-dialog {
+    width: min(24rem, 92%);
+    padding: 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: .65rem;
+    background: var(--panel);
+    color: inherit;
+}
+#convert-dialog::backdrop { background: rgb(0 0 0 / 60%); }
+#convert-form { display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr); }
+#convert-form p, #convert-form label { margin: 0; font-size: .9rem; color: var(--muted); }
+.convert-title { overflow-wrap: anywhere; max-height: 4.5em; overflow: auto; }
+#convert-form select { display: block; width: 100%; margin-top: .25rem; font-size: 1rem; }
+#convert-form [data-stage="failed"] { color: #ffb5b5; }
+.convert-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .25rem; }
+.convert-actions button { padding: .6rem 1rem; min-height: 44px; background: transparent; border-radius: .35rem; }
+.convert-actions button[type="submit"] { background: var(--primary); color: white; font-weight: 600; }
+
+.play-error { position: absolute; bottom: 0; width: 100%; text-align: center; background: rgb(0 0 0 / 80%); padding: .5rem; }
