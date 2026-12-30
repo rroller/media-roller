@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -21,13 +22,15 @@ import (
 )
 
 type Media struct {
+	Position    int
 	Id          string
 	Name        string
 	SizeInBytes int64
-	HumanSize   string
 }
 
-var fetchIndexTmpl = template.Must(template.ParseFS(templates.Files, "media/index.html"))
+const noAudio = "This link has no audio. Choose Auto to download images."
+
+var fetchIndexTmpl = template.Must(template.New("index.html").Funcs(template.FuncMap{"library": library}).ParseFS(templates.Files, "media/index.html"))
 
 // Where the media files are saved. Always has a trailing slash
 var downloadDir = getDownloadDir()
@@ -85,6 +88,7 @@ func FetchMedia(w http.ResponseWriter, r *http.Request) {
 	media, ytdlpErrorMessage, err := getMediaResults(req)
 	data := map[string]any{
 		"url":          req.mediaURL,
+		"mp3":          req.mp3,
 		"media":        media,
 		"error":        ytdlpErrorMessage,
 		"ytDlpVersion": CachedYtDlpVersion,
@@ -127,8 +131,7 @@ func FetchMediaApi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// just take the first one
-	streamFileToClientById(w, r, medias[0].Id)
+	serveFiles(w, r, medias, !req.ios)
 }
 
 func getMediaResults(req downloadRequest) ([]Media, string, error) {
@@ -180,7 +183,23 @@ func (job *downloadJob) loadOrDownload(req downloadRequest) ([]Media, string, er
 	if err != nil {
 		return nil, message, err
 	}
-	medias, err = publishMedia(stage, req.id)
+	output := stage
+	if job.galleryReady {
+		output = filepath.Join(stage, ".gallery")
+	}
+	if err := saveDetails(output, req.mediaURL, job.title); err != nil {
+		log.Warn().Err(err).Msg("Could not save library details")
+	}
+	if job.galleryReady {
+		// Rename the complete set in one operation. A failed transfer must
+		// never turn the first few images into a successful cache hit.
+		medias, err = listMedia(output, req.id)
+		if err == nil {
+			err = os.Rename(output, filepath.Clean(getMediaDirectory(req.id)))
+		}
+	} else {
+		medias, err = publishMedia(stage, req.id)
+	}
 	if err != nil {
 		return nil, "Unable to save downloaded media.", err
 	}
@@ -206,7 +225,15 @@ func (job *downloadJob) downloadMedia(ctx context.Context, req downloadRequest, 
 	proxy := cmp.Or(req.proxy, strings.TrimSpace(os.Getenv("MR_PROXY")))
 	source, _ := url.Parse(req.mediaURL) // already validated above
 	if imageURL := directImageURL(source); imageURL != "" {
+		if req.mp3 {
+			return noAudio, errors.New("image has no audio")
+		}
 		return downloadImage(ctx, imageURL, dir, req.id, cookieFile, proxy)
+	}
+	post, explicit := redditPost(source)
+	if explicit {
+		_, msg, err := job.downloadGallery(ctx, req, post, dir, cookieFile, proxy, true)
+		return msg, err
 	}
 	args := req.downloaderArgs(cookieFile, proxy, dir)
 	log.Info().Msgf("Downloading media %s", req.id)
@@ -219,10 +246,24 @@ func (job *downloadJob) downloadMedia(ctx context.Context, req downloadRequest, 
 	cmd.Stdout = &progressWriter{job: job}
 	if err := cmd.Run(); err != nil {
 		if imageURL := redditImageFallback(source, diagnostics); imageURL != "" {
+			if req.mp3 {
+				return noAudio, errors.New("image has no audio")
+			}
 			return downloadImage(ctx, imageURL, dir, req.id, cookieFile, proxy)
+		}
+		if post != "" && ctx.Err() == nil {
+			if ok, msg, galleryErr := job.downloadGallery(ctx, req, post, dir, cookieFile, proxy, false); ok {
+				return msg, galleryErr
+			}
 		}
 		log.Error().Err(err).Msg("yt-dlp failed")
 		return downloadFailure(diagnostics, strings.Contains(proxy, "@")), err
+	}
+	if req.mp3 {
+		files, err := listMedia(dir, req.id)
+		if err != nil || len(files) == 0 || !strings.EqualFold(filepath.Ext(files[0].Name), ".mp3") {
+			return "No MP3 was produced. Check that the source contains audio.", errors.New("no MP3 output")
+		}
 	}
 	if req.ios {
 		job.update("converting")
@@ -268,9 +309,6 @@ func getAllMedia() ([]Media, error) {
 		}
 		medias = append(medias, files...)
 	}
-	sort.Slice(medias, func(i, j int) bool {
-		return medias[i].Name < medias[j].Name
-	})
 	return medias, nil
 }
 

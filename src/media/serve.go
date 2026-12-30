@@ -1,9 +1,11 @@
 package media
 
 import (
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -36,11 +38,34 @@ func streamFileToClientById(w http.ResponseWriter, r *http.Request, id string) {
 		http.Error(w, "Unable to read download.", http.StatusInternalServerError)
 		return
 	}
+	serveFiles(w, r, files, false)
+}
+
+func serveFiles(w http.ResponseWriter, r *http.Request, files []Media, autoArchive bool) {
 	if len(files) == 0 {
 		http.NotFound(w, r)
 		return
 	}
-	streamFileToClient(w, r, filepath.Join(getMediaDirectory(id), files[0].Name))
+	query := r.URL.Query()
+	if files[0].IsGallery() && (query.Get("archive") == "zip" || (autoArchive && !query.Has("item"))) {
+		sendArchive(w, r, files)
+		return
+	}
+	index := 1
+	if query.Has("item") {
+		var err error
+		index, err = strconv.Atoi(query.Get("item"))
+		if err != nil || index < 1 || index > len(files) {
+			http.Error(w, "Invalid download item", http.StatusBadRequest)
+			return
+		}
+	}
+	file := files[index-1]
+	if query.Get("poster") == "1" {
+		servePoster(w, r, file)
+		return
+	}
+	streamFileToClient(w, r, filepath.Join(getMediaDirectory(file.Id), file.Name))
 }
 
 func streamFileToClient(w http.ResponseWriter, r *http.Request, filename string) {
@@ -72,7 +97,17 @@ func streamFileToClient(w http.ResponseWriter, r *http.Request, filename string)
 	// Keep a quoted filename for iOS Shortcuts, including the actual extension.
 	baseName := filepath.Base(filename)
 	disposition := "attachment"
-	if r.URL.Query().Get("inline") == "1" && imageExtension(filepath.Ext(baseName)) && strings.HasPrefix(fileContentType, "image/") {
+	ext := strings.ToLower(filepath.Ext(baseName))
+	if ext == ".mp3" {
+		fileContentType = "audio/mpeg"
+	} else if audioExtension(ext) && fileContentType == "application/octet-stream" {
+		if typ := mime.TypeByExtension(ext); typ != "" {
+			fileContentType = typ
+		}
+	}
+	preview := (imageExtension(ext) && strings.HasPrefix(fileContentType, "image/")) ||
+		strings.HasPrefix(fileContentType, "audio/") || strings.HasPrefix(fileContentType, "video/")
+	if r.URL.Query().Get("inline") == "1" && preview {
 		disposition = "inline"
 	}
 	w.Header().Set("Content-Disposition", disposition+"; filename=\""+baseName+"\"")

@@ -1,79 +1,107 @@
 <!doctype html>
 <html lang="en">
 <head>
-    <title>media-roller</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-    <link rel="stylesheet" type="text/css" href="/static/css/bootstrap.min.css">
-    <link rel="stylesheet" type="text/css" href="/static/css/style.css">
+    <meta charset="utf-8">
+    <title>Media Roller</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/static/css/style.css">
     <script defer src="/static/progress.js"></script>
 </head>
-<body>
-<div class="container d-flex flex-column text-light text-center">
-    <div class="flex-grow-1"></div>
-    <div class="jumbotron bg-transparent flex-grow-1">
-        <h1 class="display-4"><a class="text-light" href="/">media roller</a></h1>
-        <p>
-            Download videos, images and GIFs from social media
-        </p>
-        <div>
-            <form id="download-form" action="/fetch" method="GET">
-                <div class="input-group">
-                    <input name="url" type="url" class="form-control" placeholder="URL" aria-label="URL"
-                           required value="{{.url}}" autofocus>
-                    <div class="input-group-append">
-                        <button class="btn btn-primary" type="submit" id="button-submit">Download</button>
-                    </div>
-                </div>
-            </form>
-            <div id="job-progress" hidden>
-                <div class="job-summary">
-                    <span role="status" id="job-stage"></span>
-                    <span id="job-estimate"></span>
-                </div>
-                <progress aria-label="Download progress" max="100"></progress>
+<body class="home">
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 1 0 7 7l2-2"/></symbol>
+</svg>
+<header class="masthead">
+    <a class="brand" href="/">
+        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="currentColor"/><path d="M10 12v11l8-5.5zm10 0v11l8-5.5z" fill="#0b1518"/></svg>
+        Media Roller
+    </a>
+    <a class="about" href="/about">About</a>
+</header>
+<main>
+    <section class="composer" aria-labelledby="start">
+        <h1 id="start">Download media</h1>
+        <form id="download-form" action="/fetch" method="GET">
+            <label class="url-field">
+                <svg class="icon" aria-hidden="true"><use href="#link"/></svg>
+                <input name="url" type="url" placeholder="Paste a video, image or gallery link" aria-label="Media URL" required value="{{.url}}" autofocus>
+            </label>
+            <select name="preset" aria-label="Download format">
+                <option value="">Auto</option>
+                <option value="mp3" {{if .mp3}}selected{{end}}>MP3 audio</option>
+            </select>
+            <button type="submit" id="button-submit"><svg class="icon" aria-hidden="true"><use href="#save"/></svg>Download</button>
+        </form>
+        <div id="job-progress" hidden>
+            <div class="job-summary"><span role="status" id="job-stage"></span><span id="job-estimate"></span></div>
+            <progress aria-label="Download progress" max="100"></progress>
+        </div>
+    </section>
+    <div id="download-results">
+    {{block "library" .}}
+        {{$cards := library .media}}
+        {{if $cards}}
+        <section class="media-library" aria-labelledby="downloads-heading">
+            <div class="library-heading">
+                <h2 id="downloads-heading">Downloads <span id="download-count">{{len $cards}}</span></h2>
+                <label hidden id="library-search"><input type="search" placeholder="Search" aria-label="Search downloads"></label>
             </div>
-            <div id="download-results">
-            {{block "library" .}}
-            {{ if .media }}
-            <section class="media-library" aria-labelledby="downloads-heading">
-                <h2 id="downloads-heading">Downloads</h2>
-                <div class="media-grid">
-                    {{range .media}}
-                    <article class="media-card">
+            <div class="media-grid">
+                {{range $card := $cards}}
+                <article class="media-card" data-id="{{.Id}}">
+                    <div class="previews {{if gt (len .Files) 1}}multiple{{end}}">
+                    {{range .Files}}
+                        <div class="preview">
                         {{if .IsImage}}
-                        <img src="/download?id={{.Id}}&amp;inline=1" alt="{{.Name}}" loading="lazy"/>
+                            {{if .IsGallery}}<a href="/download?id={{.Id}}&amp;inline=1&amp;item={{.Position}}" target="_blank" rel="noopener" aria-label="Open image {{.Position}}">{{end}}
+                            <img src="/download?id={{.Id}}&amp;inline=1{{if gt (len $card.Files) 1}}&amp;item={{.Position}}{{end}}" alt="{{$card.Title}}" loading="lazy"/>
+                            {{if .IsGallery}}</a>{{end}}
+                        {{else if .IsAudio}}
+                            <svg class="audio-art" viewBox="0 0 160 60" aria-hidden="true"><path d="M4 27v6m8-14v22m8-16v10m8-19v28m8-33v38m8-27v16m8-23v30m8-38v46m8-31v16m8-22v28m8-36v44m8-48v52m8-34v16m8-23v30m8-25v20m8-29v38m8-31v24m8-18v12m8-16v20m8-14v8"/></svg>
+                            <audio controls preload="none" src="/download?id={{.Id}}&amp;item={{.Position}}&amp;inline=1"></audio>
                         {{else}}
-                        <video controls preload="metadata" playsinline>
-                            <source src="/download?id={{.Id}}" type="video/mp4"/>
-                            Your browser does not support video playback.
-                        </video>
+                            <video controls playsinline preload="none" loading="lazy" poster="/download?id={{.Id}}&amp;item={{.Position}}&amp;poster=1" src="/download?id={{.Id}}&amp;item={{.Position}}&amp;inline=1"></video>
                         {{end}}
-                        <div class="media-card-details">
-                            <a href="/download?id={{.Id}}">{{.Name}}</a>
-                            <small>{{.HumanSize}}</small>
-                            <form action="/media/delete" method="POST" onsubmit="return confirm('Delete {{.Name}}?');">
+                        {{if gt (len $card.Files) 1}}
+                            <a class="save-item" aria-label="Download item {{.Position}}" href="/download?id={{.Id}}&amp;item={{.Position}}" download>
+                                <svg class="icon" aria-hidden="true"><use href="#save"/></svg>{{.Position}} / {{len $card.Files}}
+                            </a>
+                        {{end}}
+                        </div>
+                    {{end}}
+                    </div>
+                    <div class="card-details">
+                        <div class="file-info">
+                            <span>{{if .IsGallery}}Gallery · {{len .Files}}{{else}}{{.Format}}{{end}}</span>
+                            {{.Size}}
+                            {{if .Source}}<a href="{{.Source}}" target="_blank" rel="noopener noreferrer" title="Open source">{{.Domain}} ↗</a>{{end}}
+                        </div>
+                        <h3 title="{{.Title}}">{{.Title}}</h3>
+                        {{if not .SavedAt.IsZero}}<time datetime="{{.Timestamp}}">{{.Date}}</time>{{end}}
+                        <div class="actions">
+                            {{if or .IsGallery (eq (len .Files) 1)}}
+                            <a href="/download?id={{.Id}}{{if .IsGallery}}&amp;archive=zip{{end}}" download>
+                                <svg class="icon" aria-hidden="true"><use href="#save"/></svg>{{if .IsGallery}}Download ZIP{{else}}Download{{end}}
+                            </a>
+                            {{else}}<span>{{len .Files}} files</span>{{end}}
+                            <form action="/media/delete" method="POST" onsubmit="return confirm('Delete this download and all its files?');">
                                 <input type="hidden" name="id" value="{{.Id}}">
-                                <button class="btn btn-outline-danger btn-sm" type="submit">Delete</button>
+                                <button type="submit" aria-label="Delete {{.Title}}" title="Delete download"><svg class="icon" aria-hidden="true"><use href="#trash"/></svg></button>
                             </form>
                         </div>
-                    </article>
-                    {{ end }}
-                </div>
-            </section>
-            {{ end }}
-            {{ if .error }}
-            <p class="alert alert-danger mt-3" role="alert">{{ .error }}</p>
-            {{ end }}
-            {{end}}
+                    </div>
+                </article>
+                {{end}}
             </div>
-        </div>
+            <p hidden id="no-matches">No downloads match your search.</p>
+        </section>
+        {{end}}
+        {{if .error}}<p role="alert">{{.error}}</p>{{end}}
+    {{end}}
     </div>
-    <footer>
-        <div>
-            <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> version {{ $.ytDlpVersion }}<br>
-            <p><a href="/about">about media-roller</a></p>
-        </div>
-    </footer>
-</div>
+</main>
+<footer><a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> {{.ytDlpVersion}}</footer>
 </body>
 </html>

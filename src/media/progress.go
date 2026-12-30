@@ -14,6 +14,8 @@ import (
 // Only the latest snapshot is needed. A slow or disconnected browser must
 // never block yt-dlp or cancel another client's download.
 type progressEvent struct {
+	Item    int    `json:"item,omitempty"`
+	Total   int    `json:"total,omitempty"`
 	Stage   string `json:"stage"`
 	Percent *int   `json:"percent,omitempty"`
 	ETA     *int   `json:"eta,omitempty"`
@@ -22,11 +24,13 @@ type progressEvent struct {
 }
 
 type downloadJob struct {
-	progress atomic.Pointer[progressEvent]
-	done     chan struct{}
+	galleryReady bool
+	progress     atomic.Pointer[progressEvent]
+	done         chan struct{}
 	// Read these fields only after done closes.
 	files   []Media
 	message string
+	title   string
 	err     error
 }
 
