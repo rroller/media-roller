@@ -8,7 +8,17 @@ import (
 	"time"
 )
 
-func TestNightlyRequiresExplicitOptIn(t *testing.T) {
+func TestNightlyUpdates(t *testing.T) {
+	for _, setting := range []string{"", "true", "false", "FALSE"} {
+		t.Run("setting="+setting, func(t *testing.T) {
+			t.Setenv("MR_YTDLP_AUTO_UPDATE", setting)
+			checkNightlyUpdate(t, setting == "" || setting == "true")
+		})
+	}
+}
+
+func checkNightlyUpdate(t *testing.T, enabled bool) {
+	t.Helper()
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "updated")
 	t.Setenv("PATH", dir)
@@ -20,17 +30,15 @@ fi
 `), 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, setting := range []string{"", "false", "typo"} {
-		t.Setenv("MR_YTDLP_AUTO_UPDATE", setting)
+	if !enabled {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		RunYtDlpUpdater(ctx)
 		cancel()
 		if _, err := os.Stat(marker); !os.IsNotExist(err) {
-			t.Fatalf("unexpected update for setting %q", setting)
+			t.Fatal("unexpected update when disabled")
 		}
+		return
 	}
-
-	t.Setenv("MR_YTDLP_AUTO_UPDATE", "true")
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan struct{})

@@ -4,7 +4,6 @@ import (
 	"context"
 	"media-roller/src/utils"
 	"os"
-	"os/exec"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -14,12 +13,12 @@ import (
 
 var cachedYtDlpVersion atomic.Value
 
-// RunYtDlpUpdater preserves the legacy nightly channel only for explicit opt-ins.
+// RunYtDlpUpdater checks on startup and every twelve hours unless explicitly disabled.
 func RunYtDlpUpdater(ctx context.Context) {
-	if !strings.EqualFold(os.Getenv("MR_YTDLP_AUTO_UPDATE"), "true") {
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("MR_YTDLP_AUTO_UPDATE")), "false") {
 		return
 	}
-	log.Warn().Msg("Nightly updates enabled. The running yt-dlp can differ from the verified image.")
+	log.Info().Msg("Checking for yt-dlp nightly updates on startup and every 12 hours")
 	ticker := time.NewTicker(12 * time.Hour)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
@@ -35,7 +34,7 @@ func RunYtDlpUpdater(ctx context.Context) {
 func updateNightly(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "yt-dlp", "--update", "--update-to", "nightly")
+	cmd := mediaCommand(ctx, "yt-dlp", "--update", "--update-to", "nightly")
 	if err := cmd.Run(); err != nil {
 		log.Error().Err(err).Msg("Failed to update yt-dlp")
 		return
