@@ -81,7 +81,7 @@ func TestDownloadRevalidatesBeforeExecution(t *testing.T) {
 		{id: "abc", mediaURL: "https://example.com", audioFormat: "--exec"},
 		{id: "../other", mediaURL: "https://example.com"},
 	} {
-		if _, err := downloadMedia(t.Context(), req, getMediaDirectory(req.id)); err == nil {
+		if _, err := new(downloadJob).downloadMedia(t.Context(), req, getMediaDirectory(req.id)); err == nil {
 			t.Errorf("accepted invalid request %+v", req)
 		}
 	}
@@ -138,7 +138,7 @@ func TestDownloaderArguments(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := downloadMedia(t.Context(), req, getMediaDirectory(req.id)); err != nil {
+			if _, err := new(downloadJob).downloadMedia(t.Context(), req, getMediaDirectory(req.id)); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(capture)
@@ -154,6 +154,7 @@ func TestDownloaderArguments(t *testing.T) {
 				"--merge-output-format", "mp4", "--trim-filenames", "100", "--restrict-filenames", "--write-info-json",
 				"--output", getMediaDirectory(GetMD5Hash(mediaURL, tc.options))+"%(id)s.%(ext)s")
 			want = append(want, tc.extra...)
+			want = append(want, progressArgs...)
 			want = append(want, "--", mediaURL)
 			if !slices.Equal(args, want) {
 				t.Fatalf("got %q, want %q", args, want)
@@ -190,7 +191,7 @@ func TestProxySelection(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := downloadMedia(t.Context(), req, getMediaDirectory(req.id)); err != nil {
+		if _, err := new(downloadJob).downloadMedia(t.Context(), req, getMediaDirectory(req.id)); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(capture)
@@ -203,7 +204,7 @@ func TestProxySelection(t *testing.T) {
 		}
 		if tc.address != "" {
 			t.Setenv("MR_ALLOW_PROXY_OVERRIDE", "false")
-			if _, err := downloadMedia(t.Context(), req, getMediaDirectory(req.id)); err == nil {
+			if _, err := new(downloadJob).downloadMedia(t.Context(), req, getMediaDirectory(req.id)); err == nil {
 				t.Fatal("proxy setting was not checked before execution")
 			}
 		}
