@@ -20,9 +20,10 @@ jobs:
     env:
       GOTOOLCHAIN: local
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
 
       - name: Resolve latest stable tool and container versions
         env:
@@ -31,7 +32,7 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_*.py'
           python3 scripts/update_dependencies.py
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
 
@@ -43,7 +44,7 @@ jobs:
       - name: Detect updates
         id: changes
         run: |
-          if git diff --quiet -- Dockerfile go.mod go.sum .tool-versions; then
+          if git diff --quiet -- Dockerfile requirements.txt go.mod go.sum .tool-versions; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -58,31 +59,30 @@ jobs:
 
       - name: Run the selected golangci-lint version
         if: steps.changes.outputs.changed == 'true'
-        uses: golangci/golangci-lint-action@v10
+        uses: golangci/golangci-lint-action@cc093231b8ee9ab1ca0dcfd8cd421bed99bc4d2d # v10
         with:
           version-file: .tool-versions
           args: --timeout=5m
 
-      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
         if: steps.changes.outputs.changed == 'true'
         with:
           platforms: arm64
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
         if: steps.changes.outputs.changed == 'true'
 
-      - name: Validate both container platforms
+      - name: Build and scan both container platforms
         if: steps.changes.outputs.changed == 'true'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: false
-          cache-from: type=gha,scope=dependency-updates
-          cache-to: type=gha,mode=max,scope=dependency-updates
+        run: |
+          for arch in amd64 arm64; do
+            docker buildx build --platform "linux/$arch" \
+              --output "type=docker,dest=$RUNNER_TEMP/media-roller.tar" .
+            bash scripts/scan-image.sh "$RUNNER_TEMP/media-roller.tar"
+          done
 
       - name: Open or refresh dependency PR
-        uses: peter-evans/create-pull-request@v8
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8
         with:
           branch: automation/daily-dependencies
           delete-branch: true
@@ -93,11 +93,12 @@ jobs:
             releases, available Go module upgrades, and compatible Alpine images
             published for both amd64 and arm64.
 
-            The yt-dlp download checksum was verified against the release checksum file.
+            Checked the yt-dlp signature and SHA-256, refreshed image digests and Python
+            wheel hashes, and scanned both platforms with Trivy.
             Go tests, golangci-lint, the application build, and both container platform builds passed.
-            The existing yt-dlp nightly auto-update behavior is preserved.
           add-paths: |
             Dockerfile
+            requirements.txt
             go.mod
             go.sum
             .tool-versions

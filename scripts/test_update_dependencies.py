@@ -1,4 +1,6 @@
 import hashlib
+from io import BytesIO
+import subprocess
 from contextlib import chdir
 from pathlib import Path
 import tempfile
@@ -69,15 +71,16 @@ class UpdateTests(unittest.TestCase):
                         updater.latest_golangci_lint("2.13.2")
 
     def test_main_updates_all_pins_idempotently_and_preserves_files_on_failure(self):
+        pin = "@sha256:" + "1" * 64
         docker = "\n".join([
-            "FROM golang:1.27.4-alpine3.24 AS builder",
-            "FROM python:3.15.2-alpine3.24",
-            "COPY --from=mwader/static-ffmpeg:9.0.2-1 /ffmpeg  /usr/local/bin/",
-            "COPY --from=mwader/static-ffmpeg:9.0.2-1 /ffprobe /usr/local/bin/",
-            "RUN curl -L https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp",
-            'echo "' + "a" * 64 + ' /usr/local/bin/yt-dlp"',
+            "FROM golang:1.27.4-alpine3.24" + pin + " AS builder",
+            "FROM python:3.15.2-alpine3.24" + pin + " AS python-base",
+            "COPY --from=mwader/static-ffmpeg:9.0.2-1" + pin + " /ffmpeg  /usr/local/bin/",
+            "COPY --from=mwader/static-ffmpeg:9.0.2-1" + pin + " /ffprobe /usr/local/bin/",
+            "ARG YTDLP_VERSION=2026.11.23",
+            "ARG YTDLP_SHA256=" + "a" * 64,
         ]) + "\n"
-        files = {"Dockerfile": docker, "go.mod": "module media-roller\n\ngo 1.27.4\n",
+        files = {"Dockerfile": docker, "requirements.txt": "old pins", "go.mod": "module media-roller\n\ngo 1.27.4\n",
                  ".tool-versions": "golang 1.27.4\ngolangci-lint 2.13.2\n"}
         releases = [{"version": "go1.27.5", "stable": True}, {"version": "go1.28rc1", "stable": False}]
         with tempfile.TemporaryDirectory() as directory, chdir(directory):
@@ -88,6 +91,8 @@ class UpdateTests(unittest.TestCase):
                   patch.object(updater, "latest_python", return_value=("3.15.3", "3.25")),
                   patch.object(updater, "latest_ffmpeg", return_value="9.1-1"),
                   patch.object(updater, "latest_golangci_lint", return_value="2.16.0"),
+                  patch.object(updater, "image_pin", side_effect=lambda repo, name: name + pin),
+                  patch.object(updater, "python_pins", return_value="new pins"),
                   patch.object(updater, "latest_yt_dlp") as yt):
                 yt.side_effect = ValueError("checksum verification failed")
                 with self.assertRaises(ValueError):
@@ -97,7 +102,9 @@ class UpdateTests(unittest.TestCase):
                 yt.return_value = ("2026.12.12", "b" * 64)
                 updater.main()
                 first = {name: Path(name).read_text() for name in files}
-                self.assertIn("python:3.15.3-alpine3.25", first["Dockerfile"])
+                self.assertIn("python:3.15.3-alpine3.25" + pin, first["Dockerfile"])
+                self.assertIn("ARG YTDLP_SHA256=" + "b" * 64, first["Dockerfile"])
+                self.assertEqual(first["requirements.txt"], "new pins")
                 self.assertEqual(first["Dockerfile"].count("mwader/static-ffmpeg:9.1-1"), 2)
                 self.assertIn("golang:1.27.5-alpine3.25", first["Dockerfile"])
                 self.assertIn("go 1.27.5", first["go.mod"])
@@ -124,13 +131,36 @@ class UpdateTests(unittest.TestCase):
     def test_checks_downloaded_executable_against_published_checksum(self):
         artifact = b"release executable"
         digest = hashlib.sha256(artifact).hexdigest()
-        release = {"tag_name": "2026.10.26", "draft": False, "prerelease": False}
-        with patch.object(updater, "json_url", return_value=release):
-            with patch.object(updater, "download", side_effect=[f"{digest}  yt-dlp\n".encode(), artifact]):
-                self.assertEqual(updater.latest_yt_dlp(), ("2026.10.26", digest))
-            with patch.object(updater, "download", side_effect=[f"{digest}  yt-dlp\n".encode(), b"corrupt"]):
-                with self.assertRaisesRegex(ValueError, "checksum verification failed"):
-                    updater.latest_yt_dlp()
+        verify = updater.verify_yt_dlp
+        for binary in (artifact, b"corrupt"):
+            responses = [BytesIO(f"{digest}  yt-dlp\n".encode()), BytesIO(b"sig"), BytesIO(binary)]
+            with (patch.object(verify, "urlopen", side_effect=responses),
+                  patch.object(verify, "verify_signature") as check):
+                if binary == artifact:
+                    self.assertEqual(verify.fetch("2026.10.26"), (digest, artifact))
+                else:
+                    with self.assertRaisesRegex(ValueError, "checksum verification failed"):
+                        verify.fetch("2026.10.26")
+                check.assert_called_once_with(f"{digest}  yt-dlp\n".encode(), b"sig")
+
+    def test_invalid_signature_stops_before_downloading_executable(self):
+        verify = updater.verify_yt_dlp
+        with patch.object(verify, "urlopen", side_effect=[BytesIO(b"sums"), BytesIO(b"fake")]) as get:
+            with self.assertRaises(subprocess.CalledProcessError):
+                verify.fetch("2026.12.12")
+            self.assertEqual(get.call_count, 2)
+
+    def test_image_requires_multiarch_digest(self):
+        for item in [dict(tag("v"), digest="latest"), dict(tag("v", ("amd64",)), digest="sha256:" + "0"*64)]:
+            with patch.object(updater, "json_url", return_value=item), self.assertRaises(ValueError):
+                updater.image_pin("library/python", "v")
+
+    def test_wheel_digest_and_downgrade(self):
+        for version, digest in [("0.1", "0"*64), ("1.1", "malformed")]:
+            data = {"info": {"version": version}, "urls": [
+                {"yanked": False, "filename": "test-py3-none-any.whl", "digests": {"sha256": digest}}]}
+            with patch.object(updater, "json_url", return_value=data), self.assertRaises(ValueError):
+                updater.python_pins("curl_cffi==1.0 --hash=sha256:old", "3.15.3")
 
     def test_rejects_prerelease(self):
         release = {"tag_name": "2026.10.26", "draft": False, "prerelease": True}

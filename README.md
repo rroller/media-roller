@@ -3,7 +3,9 @@ Download videos, MP3 audio, images, animated GIFs and Reddit galleries from your
 Paste a link into the web form to preview and save the file, or send the link
 to the API from a shortcut. Videos default to MP4. Images keep their original format.
 
-This is built on [yt-dlp](https://github.com/yt-dlp/yt-dlp). The container ships a checksum-verified release; media-roller updates yt-dlp to the latest nightly at startup and every 12 hours. Container builds do not call the nightly update API.
+Media Roller checks for [yt-dlp](https://github.com/yt-dlp/yt-dlp) nightly
+updates on startup and every 12 hours by default. Docker verifies each
+nightly before switching versions. The About page shows the active version.
 
 Note: This was written to run on a home network and should not be exposed to public traffic. There's no auth.
 
@@ -36,6 +38,7 @@ See:
 The files are saved to the /download directory which you can mount as needed.
 
 ## Environment variables
+* `MR_YTDLP_AUTO_UPDATE` defaults to `true`. Set it to `false` to stay on the bundled version. See [updates and verification](#updates-and-verification).
 * `MR_DOWNLOAD_DIR` where downloads are saved. Defaults to `/download`
 * `MR_PROXY` sets the default proxy for video and image downloads. Defaults to empty.
 * `MR_ALLOW_PROXY_OVERRIDE` lets clients set `--proxy` per download. Defaults to `false`. Read the [proxy warning](#proxies) before enabling it.
@@ -44,6 +47,44 @@ The files are saved to the /download directory which you can mount as needed.
 * `MR_MAX_CONCURRENT_DOWNLOADS` limits concurrent download jobs. Defaults to `3`.
 * `MR_DOWNLOAD_TIMEOUT` sets the time limit per job. Defaults to `30m`.
 * `MR_AUTO_DELETE_DAYS` sets how many days to keep downloads. Defaults to `0` (keep indefinitely).
+
+## Updates and verification
+
+The daily workflow opens a PR with stable yt-dlp updates, multi-platform
+image digests and hashed Python wheels. Both the updater and Docker build
+verify the [signed checksum list](https://github.com/yt-dlp/yt-dlp#release-files)
+against the key in `scripts/yt-dlp.asc` (fingerprint
+`AC0C BBE6 848D 6A87 3464 AF4E 57CF 6593 3B5A 7581`). The build also checks
+the repository's SHA-256 pin. Review key changes independently before
+updating the key and fingerprint. A valid signature identifies the signer
+but cannot guarantee that a release is free of malicious code.
+
+Nightly updates remain enabled by default. In Docker, Media Roller checks
+the [official nightly channel](https://github.com/yt-dlp/yt-dlp-nightly-builds)
+on startup and every 12 hours. It checks the same signing key and SHA-256
+list, confirms the candidate reports the requested newer version, then
+atomically activates the verified Python archive. The current version keeps
+working during a check and after a failed update. The bundled release stays
+intact and is used again on startup until an update succeeds.
+
+Nightlies are signed upstream but have not gone through this project's image
+tests. To use only the image release, set `MR_YTDLP_AUTO_UPDATE=false` and
+recreate the container. Outside Docker, Media Roller continues to invoke the
+installed yt-dlp's own nightly updater, subject to its installation permissions.
+
+Trivy reports high and critical vulnerabilities for both architectures.
+A fixable critical finding blocks promotion to `latest`. The publish workflow
+pushes a candidate tagged by commit, scans the exact digest, and signs the
+multi-platform index in each registry with Cosign before updating `latest`.
+The index includes a BuildKit software bill of materials for each platform.
+To verify a new release, substitute its image digest in the following commands.
+
+```sh
+image=ghcr.io/rroller/media-roller@sha256:REPLACE_WITH_DIGEST
+cosign verify --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
+  --certificate-identity='https://github.com/rroller/media-roller/.github/workflows/docker-publish.yml@refs/heads/master' "$image"
+docker buildx imagetools inspect "$image" --format '{{ json .SBOM }}'
+```
 
 ## Using the download library
 
@@ -338,5 +379,5 @@ users when the creating program requests them.
 
 Grant the selected user access to the download mount and any cookie directory
 and cookie file before restarting. The container does not change existing
-ownership or permissions. Non-root users get a private writable copy of yt-dlp
-in `/tmp` so nightly updates still work.
+ownership or permissions. The updater uses a private directory under `/tmp`
+and never needs to modify the bundled executable.

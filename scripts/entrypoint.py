@@ -2,7 +2,6 @@
 import os
 from pathlib import Path
 import re
-import shutil
 import sys
 import tempfile
 
@@ -25,6 +24,7 @@ def configure():
     if mask is not None:
         os.umask(mask)
     if identity is None:
+        os.environ["HOME"] = tempfile.mkdtemp(prefix="media-roller-", dir="/tmp")
         return
 
     uid, gid = identity
@@ -46,16 +46,7 @@ def configure():
     if not downloads.is_dir() or not os.access(downloads, os.R_OK | os.W_OK | os.X_OK):
         raise ValueError("Grant PUID and PGID read/write access to the MR_DOWNLOAD_DIR mount")
 
-    # yt-dlp replaces its executable during nightly updates. Keep that writable
-    # copy and the downloader caches private to the configured user.
-    if uid != 0:
-        home = Path(tempfile.mkdtemp(prefix="media-roller-", dir="/tmp"))
-        os.environ["HOME"] = str(home)
-        (home / "bin").mkdir(mode=0o700)
-        tool = home / "bin" / "yt-dlp"
-        shutil.copyfile("/usr/local/bin/yt-dlp", tool)
-        tool.chmod(0o700)
-        os.environ["PATH"] = str(tool.parent) + os.pathsep + os.environ["PATH"]
+    os.environ["HOME"] = tempfile.mkdtemp(prefix="media-roller-", dir="/tmp")
 
 
 if __name__ == "__main__":

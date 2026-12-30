@@ -26,7 +26,7 @@ func AboutIndex(w http.ResponseWriter, _ *http.Request) {
 	gi, _ := goInfo.GetInfo()
 
 	data := map[string]any{
-		"ytDlpVersion":   CachedYtDlpVersion,
+		"ytDlpVersion":   cachedYtDlpVersion.Load(),
 		"goVersion":      strings.TrimPrefix(runtime.Version(), "go"),
 		"pythonVersion":  strings.TrimPrefix(pythonVersion, "Python "),
 		"ffmpegVersion":  newlineRegex.Split(utils.RunCommand("ffmpeg", "-version"), -1),
