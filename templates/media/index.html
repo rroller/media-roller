@@ -28,11 +28,25 @@
                 <svg class="icon" aria-hidden="true"><use href="#link"/></svg>
                 <input name="url" type="url" placeholder="Paste a media URL" aria-label="Media URL" required value="{{.url}}" autofocus>
             </label>
-            <select name="preset" aria-label="Download format">
+            <select name="preset" aria-label="Download format" aria-describedby="preset-hint">
                 <option value="">Auto</option>
-                <option value="mp3" {{if .mp3}}selected{{end}}>MP3 audio</option>
+                <option value="original" {{if eq .preset "original"}}selected{{end}} data-hint="Best available quality. The original format may not play in your browser.">Original</option>
+                <option value="ios" {{if eq .preset "ios"}}selected{{end}} data-hint="MP4 for iPhone Photos. Images and GIFs keep their original format.">iPhone</option>
+                <option value="messaging" {{if eq .preset "messaging"}}selected{{end}} data-hint="Share the full video as an MP4 under 25 MB when possible.">Messaging</option>
+                <option value="mp3" {{if eq .preset "mp3"}}selected{{end}} data-hint="Save just the audio track as an MP3.">MP3 audio</option>
+                <option value="gif" {{if eq .preset "gif"}}selected{{end}} data-hint="Make a looping GIF from up to 15 seconds of video.">GIF clip</option>
+                <option value="data-saver" {{if eq .preset "data-saver"}}selected{{end}} data-hint="Save a smaller MP4 up to 480 pixels tall.">Data saver</option>
             </select>
             <button type="submit" id="button-submit"><svg class="icon" aria-hidden="true"><use href="#save"/></svg>Download</button>
+            <div id="preset-hint" role="status"></div>
+            <div id="gif-clip">
+                <label>Start (seconds)
+                    <input type="number" name="start" min="0" max="86400" value="{{or .clipStart 0}}" inputmode="numeric">
+                </label>
+                <label>Duration (1–15 s)
+                    <input type="number" name="duration" min="1" max="15" value="{{or .clipDuration 5}}" inputmode="numeric">
+                </label>
+            </div>
         </form>
         <div id="job-progress" hidden>
             <div class="job-summary"><span role="status" id="job-stage"></span><span id="job-estimate"></span></div>

@@ -100,7 +100,7 @@ func TestSharedURLsAndPreset(t *testing.T) {
 		"Shared video\nhttps://example.com/video": "https://example.com/video",
 	} {
 		req, err := parseDownloadRequest(url.Values{"url": {input}, "preset": {"ios"}, "tracking": {"1"}}.Encode())
-		if err != nil || req.mediaURL != expected || !req.ios || req.id != GetMD5Hash(strings.TrimPrefix(input, "Shared video\n"), map[string]string{"preset": "ios"}) {
+		if err != nil || req.mediaURL != expected || req.preset != "ios" || req.id != GetMD5Hash(strings.TrimPrefix(input, "Shared video\n"), map[string]string{"preset": "ios"}) {
 			t.Fatalf("unexpected request for %q: %+v, %v", input, req, err)
 		}
 		args := req.downloaderArgs("", "", getMediaDirectory(req.id))

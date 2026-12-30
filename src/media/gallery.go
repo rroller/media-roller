@@ -87,8 +87,8 @@ func parseGallery(data []byte) (string, []string, error) {
 // for an explicit gallery or after the extractor cannot handle a post.
 func (job *downloadJob) downloadGallery(ctx context.Context, req downloadRequest, post, dir, cookieFile, proxy string, explicit bool) (bool, string, error) {
 	const message = "Could not read this Reddit gallery. Check the post link and the server's Reddit cookies."
-	if req.mp3 && explicit {
-		return true, noAudio, errors.New("image gallery has no audio")
+	if msg := req.imagePresetMessage(); explicit && msg != "" {
+		return true, msg, errors.New("preset unavailable for galleries")
 	}
 	filename := filepath.Join(dir, ".post.json")
 	link := "https://www.reddit.com/comments/" + post + "/.json?raw_json=1&limit=1"
@@ -106,8 +106,8 @@ func (job *downloadJob) downloadGallery(ctx context.Context, req downloadRequest
 	if err != nil || len(links) == 0 {
 		return explicit, message, errors.New("no usable gallery")
 	}
-	if req.mp3 {
-		return true, noAudio, errors.New("image gallery has no audio")
+	if msg := req.imagePresetMessage(); msg != "" {
+		return true, msg, errors.New("preset unavailable for galleries")
 	}
 	// Isolate the gallery from any partial output left by an extractor.
 	gallery := filepath.Join(dir, ".gallery")

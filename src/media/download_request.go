@@ -21,7 +21,9 @@ type downloadRequest struct {
 	mergeFormat, recodeVideo      string
 	audioFormat, audioQuality     string
 	playlistItems                 string
-	ios, mp3, extractAudio        bool
+	preset                        string
+	clipStart, clipDuration       int
+	extractAudio                  bool
 	noPlaylist, noCookies         bool
 	embedMetadata, embedThumbnail bool
 }
@@ -87,18 +89,21 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 			req.mediaURL = utils.NormalizeUrl(input)
 			continue
 		case key == "preset":
-			value = strings.TrimSpace(value)
-			if value == "" {
+			value = strings.ToLower(strings.TrimSpace(value))
+			switch value {
+			case "", "auto":
 				continue
-			}
-			switch strings.ToLower(value) {
-			case "ios":
-				req.ios = true
-			case "mp3":
-				req.mp3 = true
+			case "iphone":
+				value = "ios"
+			case "audio":
+				value = "mp3"
+			case "datasaver":
+				value = "data-saver"
+			case "original", "ios", "messaging", "mp3", "gif", "data-saver":
 			default:
 				return downloadRequest{}, errors.New("unsupported download preset")
 			}
+			req.preset = value
 		case fields[key] != nil:
 			if *fields[key] != "" || strings.TrimSpace(value) == "" {
 				return downloadRequest{}, errors.New("duplicate or empty download option " + key)
@@ -112,7 +117,26 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 		}
 		cacheArgs[key] = value
 	}
-	if req.mp3 {
+	if req.preset == "gif" {
+		if len(query["start"]) > 1 || len(query["duration"]) > 1 {
+			return downloadRequest{}, errors.New("provide only one GIF start and duration")
+		}
+		req.clipStart, err = strconv.Atoi(cmp.Or(query.Get("start"), "0"))
+		if err != nil || req.clipStart < 0 || req.clipStart > 86400 {
+			return downloadRequest{}, errors.New("GIF start must be 0 to 86400 whole seconds")
+		}
+		req.clipDuration, err = strconv.Atoi(cmp.Or(query.Get("duration"), "5"))
+		if err != nil || req.clipDuration < 1 || req.clipDuration > 15 {
+			return downloadRequest{}, errors.New("GIF duration must be 1 to 15 whole seconds")
+		}
+		// GetMD5Hash sorts values independently of keys. Keep the times ordered.
+		cacheArgs["clip"] = strconv.Itoa(req.clipStart) + ":" + strconv.Itoa(req.clipDuration)
+	}
+	if (req.convertsVideo() || req.preset == "original") && (req.extractAudio || req.audioFormat != "" ||
+		req.audioQuality != "" || req.recodeVideo != "" || req.mergeFormat != "") {
+		return downloadRequest{}, errors.New("preset=" + req.preset + " cannot be combined with audio or conversion options")
+	}
+	if req.preset == "mp3" {
 		if req.recodeVideo != "" || req.mergeFormat != "" || (req.audioFormat != "" && req.audioFormat != "mp3") {
 			return downloadRequest{}, errors.New("preset=mp3 cannot be combined with other output formats")
 		}
@@ -215,21 +239,34 @@ func (req downloadRequest) downloaderArgs(cookieFile, proxy, dir string) []strin
 		args = append(args, "--proxy", proxy)
 	}
 	format := "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
-	if req.ios {
+	sortBy, merge := "codec:h264", "mp4"
+	switch req.preset {
+	case "ios":
 		format = "bv*[vcodec^=avc1][ext=mp4]+ba[acodec^=mp4a]/b[ext=mp4][vcodec^=avc1]/best[ext=mp4]/best"
+	case "original":
+		format, sortBy, merge = "bv*+ba/b/bv/ba", "", ""
+	case "messaging":
+		format, sortBy, merge = "bv*+ba/b/bv", "res:1080,codec:h264", ""
+	case "data-saver":
+		format, sortBy, merge = "bv*+ba/b/bv", "res:480,codec:h264", ""
+	case "gif":
+		format, sortBy, merge = "bv/b", "res:480", ""
+	}
+	args = append(args, "--format", cmp.Or(req.format, format))
+	if order := cmp.Or(req.formatSort, sortBy); order != "" {
+		args = append(args, "--format-sort", order)
+	}
+	if container := cmp.Or(req.mergeFormat, merge); container != "" {
+		args = append(args, "--merge-output-format", container)
 	}
 	args = append(args,
-		"--format", cmp.Or(req.format, format),
-		"--format-sort", cmp.Or(req.formatSort, "codec:h264"),
-		"--merge-output-format", cmp.Or(req.mergeFormat, "mp4"),
 		"--trim-filenames", "100", "--restrict-filenames", "--write-info-json",
 		"--output", filepath.Join(dir, "%(id)s.%(ext)s"),
 	)
 	if req.extractAudio {
 		args = append(args, "--extract-audio")
 	}
-	// The iOS preset handles conversion after inspecting the source streams.
-	if (!req.ios && !req.extractAudio) || req.recodeVideo != "" {
+	if (req.preset == "" && !req.extractAudio) || req.recodeVideo != "" {
 		// A site extractor may return a GIF even when the post URL has no suffix.
 		args = append(args, "--recode-video", cmp.Or(req.recodeVideo, "gif>gif/mp4"))
 	}
@@ -239,7 +276,7 @@ func (req downloadRequest) downloaderArgs(cookieFile, proxy, dir string) []strin
 	if req.audioQuality != "" {
 		args = append(args, "--audio-quality", req.audioQuality)
 	}
-	if req.noPlaylist {
+	if req.noPlaylist || req.convertsVideo() {
 		args = append(args, "--no-playlist")
 	}
 	if req.playlistItems != "" {

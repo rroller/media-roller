@@ -88,7 +88,9 @@ func FetchMedia(w http.ResponseWriter, r *http.Request) {
 	media, ytdlpErrorMessage, err := getMediaResults(req)
 	data := map[string]any{
 		"url":          req.mediaURL,
-		"mp3":          req.mp3,
+		"preset":       req.preset,
+		"clipStart":    req.clipStart,
+		"clipDuration": req.clipDuration,
 		"media":        media,
 		"error":        ytdlpErrorMessage,
 		"ytDlpVersion": cachedYtDlpVersion.Load(),
@@ -131,7 +133,7 @@ func FetchMediaApi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	serveFiles(w, r, medias, !req.ios)
+	serveFiles(w, r, medias, req.preset != "ios")
 }
 
 func getMediaResults(req downloadRequest) ([]Media, string, error) {
@@ -225,8 +227,8 @@ func (job *downloadJob) downloadMedia(ctx context.Context, req downloadRequest, 
 	proxy := cmp.Or(req.proxy, strings.TrimSpace(os.Getenv("MR_PROXY")))
 	source, _ := url.Parse(req.mediaURL) // already validated above
 	if imageURL := directImageURL(source); imageURL != "" {
-		if req.mp3 {
-			return noAudio, errors.New("image has no audio")
+		if msg := req.imagePresetMessage(); msg != "" {
+			return msg, errors.New("preset unavailable for images")
 		}
 		return downloadImage(ctx, imageURL, dir, req.id, cookieFile, proxy)
 	}
@@ -246,8 +248,8 @@ func (job *downloadJob) downloadMedia(ctx context.Context, req downloadRequest, 
 	cmd.Stdout = &progressWriter{job: job}
 	if err := cmd.Run(); err != nil {
 		if imageURL := redditImageFallback(source, diagnostics); imageURL != "" {
-			if req.mp3 {
-				return noAudio, errors.New("image has no audio")
+			if msg := req.imagePresetMessage(); msg != "" {
+				return msg, errors.New("preset unavailable for images")
 			}
 			return downloadImage(ctx, imageURL, dir, req.id, cookieFile, proxy)
 		}
@@ -259,13 +261,17 @@ func (job *downloadJob) downloadMedia(ctx context.Context, req downloadRequest, 
 		log.Error().Err(err).Msg("yt-dlp failed")
 		return downloadFailure(diagnostics, strings.Contains(proxy, "@")), err
 	}
-	if req.mp3 {
+	if req.preset == "mp3" {
 		files, err := listMedia(dir, req.id)
 		if err != nil || len(files) == 0 || !strings.EqualFold(filepath.Ext(files[0].Name), ".mp3") {
 			return "No MP3 was produced. Check that the source contains audio.", errors.New("no MP3 output")
 		}
 	}
-	if req.ios {
+	if req.convertsVideo() {
+		job.update("converting")
+		return req.convertVideo(ctx, dir)
+	}
+	if req.preset == "ios" {
 		job.update("converting")
 		if err := ensureIosCompatible(ctx, dir, req.id); err != nil {
 			message := "Downloaded media could not be converted to iOS-compatible H.264/AAC MP4."
