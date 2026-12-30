@@ -14,6 +14,7 @@ import (
 // Capture argument boundaries without invoking a real downloader or contacting a site.
 func stubDownloader(t *testing.T) string {
 	t.Helper()
+	testDownloadDir(t)
 	dir := t.TempDir()
 	t.Chdir(dir)
 	capture := filepath.Join(dir, "args")
@@ -80,7 +81,7 @@ func TestDownloadRevalidatesBeforeExecution(t *testing.T) {
 		{id: "abc", mediaURL: "https://example.com", audioFormat: "--exec"},
 		{id: "../other", mediaURL: "https://example.com"},
 	} {
-		if _, err := downloadMedia(req); err == nil {
+		if _, err := downloadMedia(req, getMediaDirectory(req.id)); err == nil {
 			t.Errorf("accepted invalid request %+v", req)
 		}
 	}
@@ -102,7 +103,7 @@ func TestSharedURLsAndPreset(t *testing.T) {
 		if err != nil || req.mediaURL != expected || !req.ios || req.id != GetMD5Hash(strings.TrimPrefix(input, "Shared video\n"), map[string]string{"preset": "ios"}) {
 			t.Fatalf("unexpected request for %q: %+v, %v", input, req, err)
 		}
-		args := req.downloaderArgs("", "")
+		args := req.downloaderArgs("", "", getMediaDirectory(req.id))
 		if args[0] != "--format" || !strings.Contains(args[1], "avc1") || slices.Contains(args, "preset") {
 			t.Fatalf("incorrect iOS preset: %q", args)
 		}
@@ -137,7 +138,7 @@ func TestDownloaderArguments(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := downloadMedia(req); err != nil {
+			if _, err := downloadMedia(req, getMediaDirectory(req.id)); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(capture)
@@ -189,7 +190,7 @@ func TestProxySelection(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := downloadMedia(req); err != nil {
+		if _, err := downloadMedia(req, getMediaDirectory(req.id)); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(capture)
@@ -202,7 +203,7 @@ func TestProxySelection(t *testing.T) {
 		}
 		if tc.address != "" {
 			t.Setenv("MR_ALLOW_PROXY_OVERRIDE", "false")
-			if _, err := downloadMedia(req); err == nil {
+			if _, err := downloadMedia(req, getMediaDirectory(req.id)); err == nil {
 				t.Fatal("proxy setting was not checked before execution")
 			}
 		}
@@ -222,9 +223,6 @@ func TestProxySelection(t *testing.T) {
 
 func TestExistingDownloads(t *testing.T) {
 	capture := stubDownloader(t)
-	originalDir := downloadDir
-	downloadDir = t.TempDir() + "/"
-	t.Cleanup(func() { downloadDir = originalDir })
 	const input = "www.example.com/video"
 	id := GetMD5Hash(input, map[string]string{"-f": "best", "--no-playlist": ""})
 	if err := os.Mkdir(getMediaDirectory(id), 0700); err != nil {

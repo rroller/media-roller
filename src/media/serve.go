@@ -27,13 +27,17 @@ func ServeMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 func streamFileToClientById(w http.ResponseWriter, r *http.Request, id string) {
-	filename, err := getFileFromId(id)
+	files, err := getAllFilesForId(id)
 	if err != nil {
-		log.Error().Msgf("error getting file from id %s: %v", id, err)
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		log.Error().Err(err).Msg("Unable to read download")
+		http.Error(w, "Unable to read download.", http.StatusInternalServerError)
+		return
 	}
-
-	streamFileToClient(w, r, filename)
+	if len(files) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	streamFileToClient(w, r, filepath.Join(getMediaDirectory(id), files[0].Name))
 }
 
 func streamFileToClient(w http.ResponseWriter, r *http.Request, filename string) {
