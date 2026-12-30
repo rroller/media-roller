@@ -125,8 +125,8 @@ func TestDownloaderArguments(t *testing.T) {
 		options map[string]string
 		extra   []string
 	}{
-		{"long", map[string]string{"--format": format, "--format-sort": "res:720", "--no-playlist": ""}, []string{"--recode-video", "mp4", "--no-playlist"}},
-		{"short", map[string]string{"-f": format, "-S": "res:720", "-I": "-2:-1", "--embed-thumbnail": "", "--add-metadata": ""}, []string{"--recode-video", "mp4", "--playlist-items=-2:-1", "--embed-metadata", "--embed-thumbnail"}},
+		{"long", map[string]string{"--format": format, "--format-sort": "res:720", "--no-playlist": ""}, []string{"--recode-video", "gif>gif/mp4", "--no-playlist"}},
+		{"short", map[string]string{"-f": format, "-S": "res:720", "-I": "-2:-1", "--embed-thumbnail": "", "--add-metadata": ""}, []string{"--recode-video", "gif>gif/mp4", "--playlist-items=-2:-1", "--embed-metadata", "--embed-thumbnail"}},
 		{"audio", map[string]string{"-f": format, "-S": "res:720", "-x": "", "--audio-format": "mp3", "--audio-quality": "192K", "--no-cookies": ""}, []string{"--extract-audio", "--audio-format", "mp3", "--audio-quality", "192K"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

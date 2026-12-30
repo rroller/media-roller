@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"sort"
@@ -210,6 +211,10 @@ func downloadMedia(ctx context.Context, req downloadRequest, dir string) (string
 		}
 	}
 	proxy := cmp.Or(req.proxy, strings.TrimSpace(os.Getenv("MR_PROXY")))
+	source, _ := url.Parse(req.mediaURL) // already validated above
+	if imageURL := directImageURL(source); imageURL != "" {
+		return downloadImage(ctx, imageURL, dir, req.id, cookieFile, proxy)
+	}
 	args := req.downloaderArgs(cookieFile, proxy, dir)
 	log.Info().Msgf("Downloading media %s", req.id)
 	cmd := mediaCommand(ctx, "yt-dlp", args...)
@@ -219,6 +224,9 @@ func downloadMedia(ctx context.Context, req downloadRequest, dir string) (string
 	var diagnostics diagnosticTail
 	cmd.Stderr = &diagnostics
 	if err := cmd.Run(); err != nil {
+		if imageURL := redditImageFallback(source, diagnostics); imageURL != "" {
+			return downloadImage(ctx, imageURL, dir, req.id, cookieFile, proxy)
+		}
 		log.Error().Err(err).Msg("yt-dlp failed")
 		return downloadFailure(diagnostics, strings.Contains(proxy, "@")), err
 	}

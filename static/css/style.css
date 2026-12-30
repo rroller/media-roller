@@ -24,7 +24,9 @@ body {
     background: #343a40;
 }
 
-.media-card video {
+.media-card video,
+.media-card img {
+    object-fit: contain;
     display: block;
     width: 100%;
     aspect-ratio: 1;

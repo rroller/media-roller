@@ -119,7 +119,7 @@ func removeExpired(id string, original fs.FileInfo, cutoff time.Time) error {
 		if !info.Mode().IsRegular() || !info.ModTime().Before(cutoff) {
 			return nil
 		}
-		if isMediaFile(file.Name()) {
+		if isMediaFile(id, file.Name()) {
 			if info.Size() == 0 {
 				return nil
 			}

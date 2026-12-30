@@ -107,10 +107,16 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 		}
 		cacheArgs[key] = value
 	}
-	req.id = GetMD5Hash(req.mediaURL, cacheArgs)
+	cacheURL := req.mediaURL
 	if bareDomain.MatchString(req.mediaURL) {
 		req.mediaURL = "https://" + req.mediaURL
 	}
+	// Older versions may have cached an unplayable MP4 for this GIF.
+	// Keep those files accessible by ID without serving them as images.
+	if source, err := url.Parse(req.mediaURL); err == nil && directImageURL(source) != "" {
+		cacheArgs["image"] = "original"
+	}
+	req.id = GetMD5Hash(cacheURL, cacheArgs)
 	if err := req.validate(); err != nil {
 		return downloadRequest{}, err
 	}
@@ -207,7 +213,8 @@ func (req downloadRequest) downloaderArgs(cookieFile, proxy, dir string) []strin
 	}
 	// The iOS preset handles conversion after inspecting the source streams.
 	if (!req.ios && !req.extractAudio) || req.recodeVideo != "" {
-		args = append(args, "--recode-video", cmp.Or(req.recodeVideo, "mp4"))
+		// A site extractor may return a GIF even when the post URL has no suffix.
+		args = append(args, "--recode-video", cmp.Or(req.recodeVideo, "gif>gif/mp4"))
 	}
 	if req.audioFormat != "" {
 		args = append(args, "--audio-format", req.audioFormat)

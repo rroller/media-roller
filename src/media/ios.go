@@ -110,6 +110,9 @@ func ensureIosCompatible(ctx context.Context, dir, id string) error {
 		return err
 	}
 	for _, media := range files {
+		if media.IsImage() {
+			continue
+		}
 		input := filepath.Join(dir, media.Name)
 		plan := planIOS(ctx, input)
 		if err := ctx.Err(); err != nil {

@@ -69,7 +69,7 @@ func TestFullQueueStillServesCache(t *testing.T) {
 }
 
 func TestTimedOutJobReleasesSlot(t *testing.T) {
-	for _, tool := range []string{"yt-dlp", "ffprobe", "ffmpeg"} {
+	for _, tool := range []string{"yt-dlp", "ffprobe", "ffmpeg", "curl"} {
 		t.Run(tool, func(t *testing.T) {
 			stubDownloader(t)
 			setTestLimits(t, "1", "300ms", "0")
@@ -78,7 +78,10 @@ func TestTimedOutJobReleasesSlot(t *testing.T) {
 			writeTestTool(t, "ffprobe", "#!/bin/sh\necho '{}'\n")
 			// Include a child that inherits stderr, just as yt-dlp's FFmpeg can.
 			writeTestTool(t, tool, "#!/bin/sh\necho started > started\n/bin/sleep 10 &\nwait\n")
-			const target = "/api/download?url=https://example.com/video&preset=ios"
+			target := "/api/download?url=https://example.com/video&preset=ios"
+			if tool == "curl" {
+				target = "/api/download?url=https://example.com/photo.jpg&preset=ios"
+			}
 			w := httptest.NewRecorder()
 			start := time.Now()
 			FetchMediaApi(w, httptest.NewRequest(http.MethodGet, target, nil))

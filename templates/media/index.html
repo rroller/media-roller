@@ -12,7 +12,7 @@
     <div class="jumbotron bg-transparent flex-grow-1">
         <h1 class="display-4"><a class="text-light" href="/">media roller</a></h1>
         <p>
-            Mobile friendly tool for downloading videos from social media
+            Download videos, images and GIFs from social media
         </p>
         <div>
             <form action="/fetch" method="GET">
@@ -30,10 +30,14 @@
                 <div class="media-grid">
                     {{range .media}}
                     <article class="media-card">
+                        {{if .IsImage}}
+                        <img src="/download?id={{.Id}}&amp;inline=1" alt="{{.Name}}" loading="lazy"/>
+                        {{else}}
                         <video controls preload="metadata" playsinline>
                             <source src="/download?id={{.Id}}" type="video/mp4"/>
                             Your browser does not support video playback.
                         </video>
+                        {{end}}
                         <div class="media-card-details">
                             <a href="/download?id={{.Id}}">{{.Name}}</a>
                             <small>{{.HumanSize}}</small>

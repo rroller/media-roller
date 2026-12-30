@@ -1,7 +1,7 @@
 # Media Roller
-A mobile friendly tool for downloading videos from social media.
-The backend is a Golang server that will take a URL (YouTube, Reddit, Twitter, etc),
-download the video file, and return a URL to directly download the video. The video will be transcoded to produce a single mp4 file.
+Download videos, images and animated GIFs from your phone or browser.
+Paste a link into the web form to preview and save the file, or send the link
+to the API from a shortcut. Videos default to MP4. Images keep their original format.
 
 This is built on [yt-dlp](https://github.com/yt-dlp/yt-dlp). The container ships a checksum-verified release; media-roller updates yt-dlp to the latest nightly at startup and every 12 hours. Container builds do not call the nightly update API.
 
@@ -13,7 +13,9 @@ Note: This was written to run on a home network and should not be exposed to pub
 
 
 # Running
-Make sure you have [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [FFmpeg](https://github.com/FFmpeg/FFmpeg) installed then pull the repo and run:
+For local use, install [yt-dlp](https://github.com/yt-dlp/yt-dlp),
+[FFmpeg](https://github.com/FFmpeg/FFmpeg) and curl (for images).
+The Docker image includes all three. To run locally, clone the repo and run
 ```bash
 ./run.sh
 ```
@@ -34,8 +36,8 @@ See:
 The files are saved to the /download directory which you can mount as needed.
 
 ## Environment variables
-* `MR_DOWNLOAD_DIR` where videos are saved. Defaults to `/download`
-* `MR_PROXY` sets the default proxy for yt-dlp. Defaults to empty.
+* `MR_DOWNLOAD_DIR` where downloads are saved. Defaults to `/download`
+* `MR_PROXY` sets the default proxy for video and image downloads. Defaults to empty.
 * `MR_ALLOW_PROXY_OVERRIDE` lets clients set `--proxy` per download. Defaults to `false`. Read the [proxy warning](#proxies) before enabling it.
 * `MR_MEDIA_LIST_ENABLED` controls the Downloads library on the home page. Defaults to `true`; set to `false` to hide it.
 * `MR_COOKIES_DIR` is the directory containing `cookies.txt`. Defaults to `cookies` (`/app/cookies` in Docker).
@@ -166,7 +168,7 @@ PRs created with the daily workflow's `GITHUB_TOKEN` do not trigger another CI
 run; that workflow performs the same validation before opening the PR.
 
 # API
-To download a video directly, use the API endpoint:
+To download a video, image or GIF directly, use the API endpoint
 
 ```
 /api/download?url=SOME_URL
@@ -178,7 +180,7 @@ For iOS Photos-compatible output, add `preset=ios`:
 /api/download?preset=ios&url=SOME_URL
 ```
 
-The iOS preset returns an MP4 encoded with H.264 video and AAC audio so the
+For videos, the iOS preset returns an MP4 encoded with H.264 video and AAC audio so the
 Shortcuts app can save downloaded videos directly to Photos. When ffprobe
 is available, Media Roller checks the source first. It keeps compatible
 fast-start MP4 files unchanged and copies compatible tracks when only the
@@ -188,6 +190,25 @@ to a full conversion.
 Simultaneous requests for the same download ID share one download and
 conversion within a server process. Different presets use separate downloads.
 A failed request can be retried.
+
+## Images and animated GIFs
+
+Paste a direct JPEG, PNG, WebP or GIF link into the web form or use the same
+API endpoint as your video shortcut. Media Roller recognizes file extensions
+and links with a `format` query parameter such as `?format=jpg`. URL-encode the
+whole link when passing it to the API.
+
+```
+/api/download?preset=ios&url=https%3A%2F%2Fexample.com%2Fanimation.gif
+```
+
+Direct images bypass video conversion, even with `preset=ios`. GIFs keep
+their animation and timing. The web page shows a preview, and tapping the
+filename downloads the original file. Cookie and proxy settings still apply.
+
+Single-image Reddit posts work when yt-dlp resolves the post to an image on
+`i.redd.it` or `preview.redd.it`. For galleries or posts that fail to resolve,
+open the individual image and share its direct URL.
 
 ## Supported download options
 
