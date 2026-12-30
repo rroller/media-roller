@@ -68,12 +68,20 @@ jobs:
           context: .
           platforms: linux/${{ matrix.arch }}
           push: false
+          tags: media-roller:ci
           outputs: type=docker,dest=${{ runner.temp }}/media-roller.tar
           cache-from: type=gha,scope=ci-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=ci-${{ matrix.arch }}
 
       - name: Scan the image with Trivy
         run: bash scripts/scan-image.sh "$RUNNER_TEMP/media-roller.tar"
+
+      - name: Test hardened Docker startup
+        if: matrix.arch == 'amd64'
+        run: |
+          docker compose config --quiet
+          docker load -i "$RUNNER_TEMP/media-roller.tar"
+          bash scripts/test-container.sh media-roller:ci
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'

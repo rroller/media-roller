@@ -5,3 +5,6 @@ media-roller
 bin/
 cookies/
 *cookies*.txt
+.env
+.env.*
+__pycache__/
