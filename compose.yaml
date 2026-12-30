@@ -1,0 +1,29 @@
+services:
+  media-roller:
+    image: ghcr.io/rroller/media-roller:latest
+    user: "${PUID:-99}:${PGID:-100}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777
+    volumes:
+      - ./download:/download
+      - ./cookies:/app/cookies
+    environment:
+      MR_YTDLP_AUTO_UPDATE: "${MR_YTDLP_AUTO_UPDATE:-true}"
+      UMASK: "${UMASK:-022}"
+    ports:
+      - "3000:3000"
+    cpus: 2
+    mem_limit: 2g
+    pids_limit: 256
+    init: true
+    networks:
+      - downloads
+
+networks:
+  downloads:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: mr-downloads

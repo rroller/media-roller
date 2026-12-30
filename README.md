@@ -28,7 +28,7 @@ Or for docker locally:
 ```
 
 With Docker, published to both dockerhub and github.
-* ghcr: `docker pull ghcr.io/rroller/media-roller:master`
+* ghcr: `docker pull ghcr.io/rroller/media-roller:latest`
 * dockerhub: `docker pull ronnieroller/media-roller`
 
 See:
@@ -361,9 +361,13 @@ media-roller is available in Unraid and can be found on the "Apps" tab by search
 
 ## Unraid and Docker file permissions
 
-To run Media Roller and its download tools as a specific user, add these
-variables to the container in Unraid and click **Apply**. Use the numeric IDs
-that own your share. For example, these settings allow group writes.
+**Before upgrading**, check the owner of the downloads and cookie mounts.
+When Docker starts as root, a short bootstrap sets up the download directory,
+clears supplementary groups, and drops to UID 99 and GID 100 by default.
+Media Roller and its tools run unprivileged. If your share uses different IDs,
+set both `PUID` and `PGID` to its non-root owner and group. If Docker already
+uses `--user UID:GID`, the bootstrap keeps those IDs. Conflicting IDs and
+explicit zero IDs are rejected.
 
 | Variable | Example | Purpose |
 | --- | --- | --- |
@@ -372,7 +376,6 @@ that own your share. For example, these settings allow group writes.
 | `UMASK` | `002` | Typical files are 664 and folders 775 |
 
 For Docker, add `-e PUID=99 -e PGID=100 -e UMASK=002` before the image name.
-Set both IDs together or leave both unset to keep the container's existing user.
 The optional octal mask also works on its own. Leave it unset to inherit the
 container mask. `022` removes group write access. `000` allows writes by other
 users when the creating program requests them.
@@ -381,3 +384,47 @@ Grant the selected user access to the download mount and any cookie directory
 and cookie file before restarting. The container does not change existing
 ownership or permissions. The updater uses a private directory under `/tmp`
 and never needs to modify the bundled executable.
+
+## Hardened Docker settings
+
+Use `docker compose up -d` with [compose.yaml](compose.yaml) after creating
+`./download` and `./cookies` and granting the selected account write access.
+Use dedicated folders. Do not mount the Docker socket or your entire NAS.
+On Linux, to run as the current non-root user, use
+
+```sh
+mkdir -p download cookies
+PUID=$(id -u) PGID=$(id -g) docker compose up -d
+```
+
+The Compose file and local `./docker-run.sh` helper set a read-only root
+filesystem, drop all capabilities, limit resources, and use a 256 MiB temporary
+filesystem. They allow two CPUs, 2 GiB of memory and 256 processes/threads.
+Tune these limits if large conversions need more resources. The bootstrap also
+prevents children from gaining privileges on Linux. Nightly updates work with
+a read-only root and a non-executable `/tmp`. These settings apply to new containers started
+with these launchers. Pulling the image alone cannot change Docker host settings.
+
+For Unraid, open **Edit → Advanced View → Extra Parameters** and adapt the
+following to your share. Use the same numeric IDs as `PUID` and `PGID`.
+The explicit user is required when dropping all capabilities, as the bootstrap
+can no longer switch users. Mount a writable `/download` and, if used, a
+dedicated writable `/app/cookies` directory.
+
+```text
+--user=99:100 --read-only --tmpfs=/tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=256 --memory=2g --cpus=2
+```
+
+### Optional home network isolation
+
+[The nftables example](scripts/media-roller.nft) is for a Linux Docker host
+using the dedicated `mr-downloads` bridge from Compose. Review and adapt the
+private address ranges for your network. Check syntax with
+`sudo nft -c -f scripts/media-roller.nft`. To opt in, load the file through
+your host firewall configuration. It drops new connections from that bridge
+to the host and the listed network ranges while allowing replies to incoming
+requests. A LAN proxy will also be blocked. Keep other containers off this
+bridge. This policy does not cover host networking, other bridges, public
+addresses on the LAN, or an external proxy's own connections. On other
+platforms, use equivalent host firewall or VLAN rules. No firewall rules are
+applied by the container or Compose.

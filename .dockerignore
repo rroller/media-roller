@@ -3,3 +3,7 @@ cookies/
 **/cookies/
 *cookies*.txt
 **/*cookies*.txt
+download/
+.git/
+.env
+.env.*
