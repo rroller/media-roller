@@ -52,4 +52,13 @@ RUN curl -L https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp
 RUN yt-dlp --version && \
     ffmpeg -version
 
-ENTRYPOINT ["/app/media-roller"]
+COPY scripts/entrypoint.py /app/entrypoint.py
+
+# Exercise an actual privilege drop and file creation on both architectures.
+RUN --mount=type=tmpfs,target=/tmp \
+    PUID=99 PGID=100 UMASK=002 MR_DOWNLOAD_DIR=/tmp/download \
+    python3 -I /app/entrypoint.py /bin/sh -ec 'touch /tmp/download/check && \
+    test "$(stat -c %u:%g:%a /tmp/download/check)" = "99:100:664" && \
+    test -w "$(command -v yt-dlp)" && yt-dlp --version'
+
+ENTRYPOINT ["python3", "-I", "/app/entrypoint.py", "/app/media-roller"]
