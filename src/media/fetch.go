@@ -160,7 +160,7 @@ func (job *downloadJob) loadOrDownload(req downloadRequest) ([]Media, string, er
 
 	// Keep partial files and conversion inputs out of the cache. Using the
 	// same filesystem lets us publish each completed file with a rename.
-	if err := os.MkdirAll(downloadDir, 0755); err != nil {
+	if err := os.MkdirAll(downloadDir, downloadDirMode()); err != nil {
 		return nil, "Unable to create the download directory.", err
 	}
 	stage, err := os.MkdirTemp(downloadDir, ".pending-")

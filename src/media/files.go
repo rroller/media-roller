@@ -60,13 +60,21 @@ func listMedia(dir, id string) ([]Media, error) {
 	return files, nil
 }
 
+// Preserve existing directory modes unless the operator selected a mask.
+func downloadDirMode() os.FileMode {
+	if os.Getenv("UMASK") != "" {
+		return 0777
+	}
+	return 0755
+}
+
 func publishMedia(stage, id string) ([]Media, error) {
 	files, err := listMedia(stage, id)
 	if err != nil || len(files) == 0 {
 		return nil, err
 	}
 	root := getMediaDirectory(id)
-	if err := os.MkdirAll(root, 0755); err != nil {
+	if err := os.MkdirAll(root, downloadDirMode()); err != nil {
 		return nil, err
 	}
 	// Preserve yt-dlp's metadata alongside the media as in older downloads.

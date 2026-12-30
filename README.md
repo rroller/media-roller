@@ -275,3 +275,26 @@ https://www.icloud.com/shortcuts/12d5ab16ee3b4aa48cccfcb305ca03e4
 
 # Unraid
 media-roller is available in Unraid and can be found on the "Apps" tab by searching its name.
+
+## Unraid and Docker file permissions
+
+To run Media Roller and its download tools as a specific user, add these
+variables to the container in Unraid and click **Apply**. Use the numeric IDs
+that own your share. For example, these settings allow group writes.
+
+| Variable | Example | Purpose |
+| --- | --- | --- |
+| `PUID` | `99` | User ID for new downloads |
+| `PGID` | `100` | Group ID for new downloads |
+| `UMASK` | `002` | Typical files are 664 and folders 775 |
+
+For Docker, add `-e PUID=99 -e PGID=100 -e UMASK=002` before the image name.
+Set both IDs together or leave both unset to keep the container's existing user.
+The optional octal mask also works on its own. Leave it unset to inherit the
+container mask. `022` removes group write access. `000` allows writes by other
+users when the creating program requests them.
+
+Grant the selected user access to the download mount and any cookie directory
+and cookie file before restarting. The container does not change existing
+ownership or permissions. Non-root users get a private writable copy of yt-dlp
+in `/tmp` so nightly updates still work.
