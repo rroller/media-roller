@@ -24,9 +24,13 @@ FROM python-base
 # This is where the downloaded files will be saved in the container.
 ENV MR_DOWNLOAD_DIR="/download"
 
-RUN apk add --no-cache deno curl
+# Apply stable Alpine security fixes published since the pinned base image.
+RUN apk upgrade --no-cache && apk add --no-cache deno curl
 COPY requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r /tmp/requirements.txt
+# The server does not need pip or its vendored build dependencies at runtime.
+RUN python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r /tmp/requirements.txt && \
+    python -m pip uninstall -y pip && \
+    python -c 'import ensurepip, pathlib, shutil; shutil.rmtree(pathlib.Path(ensurepip.__file__).parent)'
 COPY --from=verifier --chmod=0555 /yt-dlp /usr/local/bin/yt-dlp
 
 # https://hub.docker.com/r/mwader/static-ffmpeg/tags
