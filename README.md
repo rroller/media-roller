@@ -140,7 +140,15 @@ For iOS Photos-compatible output, add `preset=ios`:
 ```
 
 The iOS preset returns an MP4 encoded with H.264 video and AAC audio so the
-Shortcuts app can save downloaded videos directly to Photos.
+Shortcuts app can save downloaded videos directly to Photos. When ffprobe
+is available, Media Roller checks the source first. It keeps compatible
+fast-start MP4 files unchanged and copies compatible tracks when only the
+container or another track needs conversion. If probing fails, it falls back
+to a full conversion.
+
+Simultaneous requests for the same download ID share one download and
+conversion within a server process. Different presets use separate downloads.
+A failed request can be retried.
 
 ## Supported download options
 

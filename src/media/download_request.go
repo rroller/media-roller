@@ -205,7 +205,8 @@ func (req downloadRequest) downloaderArgs(cookieFile, proxy, dir string) []strin
 	if req.extractAudio {
 		args = append(args, "--extract-audio")
 	}
-	if !req.extractAudio || req.recodeVideo != "" {
+	// The iOS preset handles conversion after inspecting the source streams.
+	if (!req.ios && !req.extractAudio) || req.recodeVideo != "" {
 		args = append(args, "--recode-video", cmp.Or(req.recodeVideo, "mp4"))
 	}
 	if req.audioFormat != "" {
