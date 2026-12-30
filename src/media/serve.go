@@ -1,10 +1,12 @@
 package media
 
 import (
-	"github.com/rs/zerolog/log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/rs/zerolog/log"
 )
 
 /**
@@ -23,6 +25,7 @@ func ServeMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	defer holdDownload(id)()
 	streamFileToClientById(w, r, id)
 }
 
@@ -55,23 +58,24 @@ func streamFileToClient(w http.ResponseWriter, r *http.Request, filename string)
 		}
 	}()
 
-	// Get the Content-Type of the file
-	// Create a buffer to store the header of the file in
-	fileHeader := make([]byte, 100)
-	//Copy the headers into the FileHeader buffer
-	if _, err = openfile.Read(fileHeader); err != nil {
+	// Detect the type using only bytes present in the file, including tiny GIFs.
+	fileHeader := make([]byte, 512)
+	n, err := openfile.Read(fileHeader)
+	if err != nil {
 		log.Error().Msgf("File not found, couldn't open for reading at %s %v", filename, err)
 		http.Error(w, "File not found", 404)
 		return
 	}
 
-	// Get content type of file
-	fileContentType := http.DetectContentType(fileHeader)
+	fileContentType := http.DetectContentType(fileHeader[:n])
 
-	// Send the headers. iOS Shortcuts is picky about downloaded media blobs:
-	// a quoted attachment filename helps it infer a real .mp4 file for Photos.
+	// Keep a quoted filename for iOS Shortcuts, including the actual extension.
 	baseName := filepath.Base(filename)
-	w.Header().Set("Content-Disposition", "attachment; filename=\""+baseName+"\"")
+	disposition := "attachment"
+	if r.URL.Query().Get("inline") == "1" && imageExtension(filepath.Ext(baseName)) && strings.HasPrefix(fileContentType, "image/") {
+		disposition = "inline"
+	}
+	w.Header().Set("Content-Disposition", disposition+"; filename=\""+baseName+"\"")
 	w.Header().Set("Content-Type", fileContentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 

@@ -13,12 +13,18 @@ import (
 // conversion scratch files, thumbnails, and unfinished fragments.
 var unfinishedMedia = regexp.MustCompile(`(?i)\.(part(-frag[0-9]+)?|tmp|temp|ytdl|f[0-9]+)\.[^.]+$`)
 
-func isMediaFile(name string) bool {
+func isMediaFile(id, name string) bool {
 	if strings.HasPrefix(name, ".") || unfinishedMedia.MatchString(name) {
 		return false
 	}
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".flv", ".gif", ".ts", ".3gp", ".ogv",
+	// Only accept stored images with the server-assigned name. Keep old
+	// GIF downloads working and ignore video thumbnails in the same folder.
+	ext := filepath.Ext(name)
+	if imageExtension(ext) {
+		return strings.EqualFold(ext, ".gif") || name == id+ext
+	}
+	switch strings.ToLower(ext) {
+	case ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".flv", ".ts", ".3gp", ".ogv",
 		".aac", ".aiff", ".alac", ".flac", ".m4a", ".mka", ".mp3", ".ogg", ".opus", ".vorbis", ".wav", ".weba":
 		return true
 	}
@@ -36,7 +42,7 @@ func listMedia(dir, id string) ([]Media, error) {
 	}
 	var files []Media
 	for _, entry := range entries {
-		if !entry.Type().IsRegular() || !isMediaFile(entry.Name()) {
+		if !entry.Type().IsRegular() || !isMediaFile(id, entry.Name()) {
 			continue
 		}
 		info, err := entry.Info()

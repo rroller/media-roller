@@ -33,7 +33,7 @@ func TestIOSConversionPlan(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("PROBE", `{"format":{"tags":{"major_brand":"isom"}},"streams":[`+tc.streams+`]}`)
-			if plan := planIOS(tc.input); plan != tc.want {
+			if plan := planIOS(t.Context(), tc.input); plan != tc.want {
 				t.Fatalf("got %+v, want %+v", plan, tc.want)
 			}
 		})
@@ -85,7 +85,7 @@ func TestIOSWithFFmpeg(t *testing.T) {
 			if out, err := exec.Command("ffmpeg", append(args, input)...).CombinedOutput(); err != nil {
 				t.Fatalf("generate fixture: %v %s", err, out)
 			}
-			if got := planIOS(input); got != tc.want {
+			if got := planIOS(t.Context(), input); got != tc.want {
 				t.Fatalf("unexpected plan: %+v, want %+v", got, tc.want)
 			}
 			var video, audio []byte
@@ -99,11 +99,11 @@ func TestIOSWithFFmpeg(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := ensureIosCompatible(dir, "test"); err != nil {
+			if err := ensureIosCompatible(t.Context(), dir, "test"); err != nil {
 				t.Fatal(err)
 			}
 			output := filepath.Join(dir, "clip.mp4")
-			if !planIOS(output).skip {
+			if !planIOS(t.Context(), output).skip {
 				t.Fatal("output still requires conversion")
 			}
 			if video != nil && !bytes.Equal(video, encodedStream(t, output, "0:v:0", "h264")) {

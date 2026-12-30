@@ -22,7 +22,7 @@ func downloadFailure(diagnostics diagnosticTail, authenticatedProxy bool) string
 	text := strings.ToLower(string(diagnostics))
 	switch {
 	case strings.Contains(text, "unsupported url"), strings.Contains(text, "no video formats found"), strings.Contains(text, "no video could be found"):
-		return "No supported video was found at this URL. Check that the link points to a video."
+		return "No supported video or image was found. Try a direct media link."
 	case strings.Contains(text, "requested format is not available"):
 		return "The requested format is unavailable. Try another format or remove the format option."
 	case strings.Contains(text, "no space left on device"):

@@ -1,7 +1,7 @@
 # Media Roller
-A mobile friendly tool for downloading videos from social media.
-The backend is a Golang server that will take a URL (YouTube, Reddit, Twitter, etc),
-download the video file, and return a URL to directly download the video. The video will be transcoded to produce a single mp4 file.
+Download videos, images and animated GIFs from your phone or browser.
+Paste a link into the web form to preview and save the file, or send the link
+to the API from a shortcut. Videos default to MP4. Images keep their original format.
 
 This is built on [yt-dlp](https://github.com/yt-dlp/yt-dlp). The container ships a checksum-verified release; media-roller updates yt-dlp to the latest nightly at startup and every 12 hours. Container builds do not call the nightly update API.
 
@@ -13,7 +13,9 @@ Note: This was written to run on a home network and should not be exposed to pub
 
 
 # Running
-Make sure you have [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [FFmpeg](https://github.com/FFmpeg/FFmpeg) installed then pull the repo and run:
+For local use, install [yt-dlp](https://github.com/yt-dlp/yt-dlp),
+[FFmpeg](https://github.com/FFmpeg/FFmpeg) and curl (for images).
+The Docker image includes all three. To run locally, clone the repo and run
 ```bash
 ./run.sh
 ```
@@ -34,11 +36,50 @@ See:
 The files are saved to the /download directory which you can mount as needed.
 
 ## Environment variables
-* `MR_DOWNLOAD_DIR` where videos are saved. Defaults to `/download`
-* `MR_PROXY` sets the default proxy for yt-dlp. Defaults to empty.
+* `MR_DOWNLOAD_DIR` where downloads are saved. Defaults to `/download`
+* `MR_PROXY` sets the default proxy for video and image downloads. Defaults to empty.
 * `MR_ALLOW_PROXY_OVERRIDE` lets clients set `--proxy` per download. Defaults to `false`. Read the [proxy warning](#proxies) before enabling it.
 * `MR_MEDIA_LIST_ENABLED` controls the Downloads library on the home page. Defaults to `true`; set to `false` to hide it.
 * `MR_COOKIES_DIR` is the directory containing `cookies.txt`. Defaults to `cookies` (`/app/cookies` in Docker).
+* `MR_MAX_CONCURRENT_DOWNLOADS` limits concurrent download jobs. Defaults to `3`.
+* `MR_DOWNLOAD_TIMEOUT` sets the time limit per job. Defaults to `30m`.
+* `MR_AUTO_DELETE_DAYS` sets how many days to keep downloads. Defaults to `0` (keep indefinitely).
+
+## Download limits and automatic cleanup
+
+Both the web form and API use the same queue. A job occupies one slot through
+download and conversion. Requests for the same download ID share that slot.
+Cached files and playback requests bypass the queue.
+
+Set `MR_MAX_CONCURRENT_DOWNLOADS` to a positive whole number and
+`MR_DOWNLOAD_TIMEOUT` to a positive duration such as `45m` or `1h30m`.
+Time spent waiting in the queue counts toward the timeout. When the deadline
+expires, Media Roller stops processing, discards the temporary files and
+returns HTTP 504. You can retry the request. Invalid settings log a warning
+and fall back to their defaults.
+
+> [!WARNING]
+> Setting `MR_AUTO_DELETE_DAYS` to a positive whole number permanently deletes
+> expired downloads and their metadata. This includes existing downloads.
+> Use a dedicated download directory and keep backups of anything you want
+> to save. Leave this setting at `0` to disable cleanup.
+
+Cleanup runs at startup and every 24 hours when enabled. A download is eligible
+only when its ID folder and all files in it are older than the configured number
+of 24-hour days. This prevents old source timestamps from expiring new downloads.
+Playback does not reset the age. Cleanup skips downloads in use, temporary
+folders, symlinks and directories containing unrecognized files or subfolders.
+Limits and activity tracking apply within one Media Roller process.
+
+For example, to run two jobs at a time with a 45-minute timeout and keep all
+downloads, add these options to `docker run` before the image name.
+
+```sh
+-e MR_MAX_CONCURRENT_DOWNLOADS=2 -e MR_DOWNLOAD_TIMEOUT=45m -e MR_AUTO_DELETE_DAYS=0
+```
+
+In Unraid, edit the container, add each setting as a **Variable**, then click
+**Apply**. Settings are read at startup.
 
 ## Cookies
 
@@ -127,7 +168,7 @@ PRs created with the daily workflow's `GITHUB_TOKEN` do not trigger another CI
 run; that workflow performs the same validation before opening the PR.
 
 # API
-To download a video directly, use the API endpoint:
+To download a video, image or GIF directly, use the API endpoint
 
 ```
 /api/download?url=SOME_URL
@@ -139,7 +180,7 @@ For iOS Photos-compatible output, add `preset=ios`:
 /api/download?preset=ios&url=SOME_URL
 ```
 
-The iOS preset returns an MP4 encoded with H.264 video and AAC audio so the
+For videos, the iOS preset returns an MP4 encoded with H.264 video and AAC audio so the
 Shortcuts app can save downloaded videos directly to Photos. When ffprobe
 is available, Media Roller checks the source first. It keeps compatible
 fast-start MP4 files unchanged and copies compatible tracks when only the
@@ -149,6 +190,25 @@ to a full conversion.
 Simultaneous requests for the same download ID share one download and
 conversion within a server process. Different presets use separate downloads.
 A failed request can be retried.
+
+## Images and animated GIFs
+
+Paste a direct JPEG, PNG, WebP or GIF link into the web form or use the same
+API endpoint as your video shortcut. Media Roller recognizes file extensions
+and links with a `format` query parameter such as `?format=jpg`. URL-encode the
+whole link when passing it to the API.
+
+```
+/api/download?preset=ios&url=https%3A%2F%2Fexample.com%2Fanimation.gif
+```
+
+Direct images bypass video conversion, even with `preset=ios`. GIFs keep
+their animation and timing. The web page shows a preview, and tapping the
+filename downloads the original file. Cookie and proxy settings still apply.
+
+Single-image Reddit posts work when yt-dlp resolves the post to an image on
+`i.redd.it` or `preview.redd.it`. For galleries or posts that fail to resolve,
+open the individual image and share its direct URL.
 
 ## Supported download options
 
