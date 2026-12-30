@@ -18,7 +18,6 @@ import (
 	"media-roller/templates"
 
 	"github.com/rs/zerolog/log"
-	"golang.org/x/sync/singleflight"
 )
 
 type Media struct {
@@ -71,6 +70,7 @@ func DeleteMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 func FetchMedia(w http.ResponseWriter, r *http.Request) {
+	w.Header().Add("Vary", "Accept")
 	req, validationErr := parseDownloadRequest(r.URL.RawQuery)
 	if validationErr != nil {
 		http.Error(w, validationErr.Error(), http.StatusBadRequest)
@@ -78,6 +78,10 @@ func FetchMedia(w http.ResponseWriter, r *http.Request) {
 	}
 
 	defer holdDownload(req.id)()
+	if r.Header.Get("Accept") == "application/x-ndjson" {
+		streamProgress(w, r, startDownload(req))
+		return
+	}
 	media, ytdlpErrorMessage, err := getMediaResults(req)
 	data := map[string]any{
 		"url":          req.mediaURL,
@@ -127,25 +131,13 @@ func FetchMediaApi(w http.ResponseWriter, r *http.Request) {
 	streamFileToClientById(w, r, medias[0].Id)
 }
 
-var downloads singleflight.Group
-
-type downloadResult struct {
-	files   []Media
-	message string
-}
-
 func getMediaResults(req downloadRequest) ([]Media, string, error) {
-	// The ID includes the URL and options. Share the cache check, download
-	// and conversion, but let every HTTP request stream its own response.
-	result, err, _ := downloads.Do(req.id, func() (any, error) {
-		files, message, err := loadOrDownload(req)
-		return downloadResult{files: files, message: message}, err
-	})
-	download := result.(downloadResult)
-	return download.files, download.message, err
+	job := startDownload(req)
+	<-job.done
+	return job.files, job.message, job.err
 }
 
-func loadOrDownload(req downloadRequest) ([]Media, string, error) {
+func (job *downloadJob) loadOrDownload(req downloadRequest) ([]Media, string, error) {
 	if !isValidId(req.id) {
 		return nil, "Invalid download ID", errors.New("invalid download ID")
 	}
@@ -180,7 +172,8 @@ func loadOrDownload(req downloadRequest) ([]Media, string, error) {
 			log.Warn().Err(err).Msg("Unable to clean up temporary download")
 		}
 	}()
-	message, err := downloadMedia(ctx, req, stage)
+	job.update("downloading")
+	message, err := job.downloadMedia(ctx, req, stage)
 	if ctx.Err() != nil {
 		return nil, "Download timed out. Try again or increase MR_DOWNLOAD_TIMEOUT on the server.", ctx.Err()
 	}
@@ -197,7 +190,7 @@ func loadOrDownload(req downloadRequest) ([]Media, string, error) {
 	return medias, "", nil
 }
 
-func downloadMedia(ctx context.Context, req downloadRequest, dir string) (string, error) {
+func (job *downloadJob) downloadMedia(ctx context.Context, req downloadRequest, dir string) (string, error) {
 	if err := req.validate(); err != nil {
 		return err.Error(), err
 	}
@@ -223,6 +216,7 @@ func downloadMedia(ctx context.Context, req downloadRequest, dir string) (string
 	// Capture only the last diagnostics and return fixed messages to clients.
 	var diagnostics diagnosticTail
 	cmd.Stderr = &diagnostics
+	cmd.Stdout = &progressWriter{job: job}
 	if err := cmd.Run(); err != nil {
 		if imageURL := redditImageFallback(source, diagnostics); imageURL != "" {
 			return downloadImage(ctx, imageURL, dir, req.id, cookieFile, proxy)
@@ -231,6 +225,7 @@ func downloadMedia(ctx context.Context, req downloadRequest, dir string) (string
 		return downloadFailure(diagnostics, strings.Contains(proxy, "@")), err
 	}
 	if req.ios {
+		job.update("converting")
 		if err := ensureIosCompatible(ctx, dir, req.id); err != nil {
 			message := "Downloaded media could not be converted to iOS-compatible H.264/AAC MP4."
 			log.Error().Err(err).Msg(message)

@@ -234,5 +234,6 @@ func (req downloadRequest) downloaderArgs(cookieFile, proxy, dir string) []strin
 	if req.embedThumbnail {
 		args = append(args, "--embed-thumbnail")
 	}
+	args = append(args, progressArgs...)
 	return append(args, "--", req.mediaURL)
 }

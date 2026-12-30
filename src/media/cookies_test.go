@@ -79,7 +79,7 @@ func TestDownloadUsesConfiguredCookies(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			message, err := downloadMedia(t.Context(), req, getMediaDirectory(req.id))
+			message, err := new(downloadJob).downloadMedia(t.Context(), req, getMediaDirectory(req.id))
 			if (err != nil) != (exitCode == "1") {
 				t.Fatalf("unexpected download result: %v", err)
 			}

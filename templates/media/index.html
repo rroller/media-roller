@@ -3,8 +3,9 @@
 <head>
     <title>media-roller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-    <link rel="stylesheet" type="text/css" href="/static/css//bootstrap.min.css">
+    <link rel="stylesheet" type="text/css" href="/static/css/bootstrap.min.css">
     <link rel="stylesheet" type="text/css" href="/static/css/style.css">
+    <script defer src="/static/progress.js"></script>
 </head>
 <body>
 <div class="container d-flex flex-column text-light text-center">
@@ -15,15 +16,24 @@
             Download videos, images and GIFs from social media
         </p>
         <div>
-            <form action="/fetch" method="GET">
+            <form id="download-form" action="/fetch" method="GET">
                 <div class="input-group">
                     <input name="url" type="url" class="form-control" placeholder="URL" aria-label="URL"
-                           aria-describedby="button-submit" value="{{.url}}" autofocus>
+                           required value="{{.url}}" autofocus>
                     <div class="input-group-append">
-                        <button class="btn btn-primary" type="submit" id="button-submit">Submit</button>
+                        <button class="btn btn-primary" type="submit" id="button-submit">Download</button>
                     </div>
                 </div>
             </form>
+            <div id="job-progress" hidden>
+                <div class="job-summary">
+                    <span role="status" id="job-stage"></span>
+                    <span id="job-estimate"></span>
+                </div>
+                <progress aria-label="Download progress" max="100"></progress>
+            </div>
+            <div id="download-results">
+            {{block "library" .}}
             {{ if .media }}
             <section class="media-library" aria-labelledby="downloads-heading">
                 <h2 id="downloads-heading">Downloads</h2>
@@ -52,9 +62,10 @@
             </section>
             {{ end }}
             {{ if .error }}
-            <h4 style="margin-top:20px;">Error</h4>
-            <pre style="background-color:white;text-align:left;white-space: pre-wrap;">{{ .error }}</pre>
+            <p class="alert alert-danger mt-3" role="alert">{{ .error }}</p>
             {{ end }}
+            {{end}}
+            </div>
         </div>
     </div>
     <footer>

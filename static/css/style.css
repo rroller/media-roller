@@ -56,3 +56,75 @@ body {
     grid-column: 2;
     grid-row: 1 / span 2;
 }
+
+.jumbotron .display-4 {
+    font-size: clamp(2rem, 10vw, 3.5rem);
+}
+
+#job-progress {
+    margin-top: 1rem;
+    text-align: left;
+    font-size: .95rem;
+    --fill: #72c5ff;
+}
+
+.job-summary {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .25rem;
+}
+
+#job-estimate {
+    font-variant-numeric: tabular-nums;
+    color: #e0e6eb;
+}
+
+#job-progress progress {
+    width: 100%;
+    height: .5rem;
+    appearance: none;
+    border: none;
+    background: #303336;
+    border-radius: 1rem;
+    overflow: hidden;
+}
+
+#job-progress progress::-webkit-progress-bar {
+    background: transparent;
+}
+
+#job-progress progress::-webkit-progress-value {
+    background: var(--fill);
+    border-radius: inherit;
+}
+
+#job-progress progress::-moz-progress-bar {
+    background: var(--fill);
+}
+
+#job-progress progress:indeterminate {
+    background: linear-gradient(90deg, #303336 20%, var(--fill) 50%, #303336 80%) 0 0 / 200% 100%;
+    animation: waiting 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes waiting {
+    to { background-position: 100% 0; }
+}
+
+#job-progress[data-stage="completed"] {
+    --fill: #69dfb4;
+    color: var(--fill);
+}
+
+#job-progress[data-stage="failed"] {
+    color: #ffd6cb;
+    overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #job-progress progress:indeterminate {
+        animation: none;
+        background: #303336;
+    }
+}

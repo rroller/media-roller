@@ -45,6 +45,18 @@ The files are saved to the /download directory which you can mount as needed.
 * `MR_DOWNLOAD_TIMEOUT` sets the time limit per job. Defaults to `30m`.
 * `MR_AUTO_DELETE_DAYS` sets how many days to keep downloads. Defaults to `0` (keep indefinitely).
 
+## Download progress
+
+The web form shows when a request is queued, downloading, converting or
+complete. The Download button stays disabled while the request is active.
+When yt-dlp reports a percentage or estimated time remaining, the numbers
+describe the current transfer. They can restart for separate video and
+audio tracks. Images and transfers without a known size show an activity bar.
+
+If the connection drops, resubmit the same link to rejoin the running job
+or open its cached result. Browsers without streaming support use the regular
+HTML form. The iPhone shortcut and `/api/download` still receive the file directly.
+
 ## Download limits and automatic cleanup
 
 Both the web form and API use the same queue. A job occupies one slot through
@@ -54,8 +66,9 @@ Cached files and playback requests bypass the queue.
 Set `MR_MAX_CONCURRENT_DOWNLOADS` to a positive whole number and
 `MR_DOWNLOAD_TIMEOUT` to a positive duration such as `45m` or `1h30m`.
 Time spent waiting in the queue counts toward the timeout. When the deadline
-expires, Media Roller stops processing, discards the temporary files and
-returns HTTP 504. You can retry the request. Invalid settings log a warning
+expires, Media Roller stops processing and discards the temporary files.
+The live progress display reports the timeout. The regular HTML form and
+API return HTTP 504. You can retry the request. Invalid settings log a warning
 and fall back to their defaults.
 
 > [!WARNING]
