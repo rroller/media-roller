@@ -161,11 +161,22 @@ setting **Actions → General → Workflow permissions → Allow GitHub Actions 
 create and approve pull requests**. Its schedule becomes active after the workflow
 is merged into the default branch.
 
-The **CI** workflow runs on pull requests and pushes to `master`. It runs the
-updater tests, Go tests, golangci-lint, and the application build, then builds
-the container separately for amd64 and arm64 without publishing images.
-PRs created with the daily workflow's `GITHUB_TOKEN` do not trigger another CI
-run; that workflow performs the same validation before opening the PR.
+## Builds and releases
+
+The **CI** workflow runs updater tests, Go tests, golangci-lint and the
+application build. Pull requests and manual runs also build the container
+for amd64 and arm64 without publishing. The daily dependency workflow
+performs these checks itself before opening a PR with `GITHUB_TOKEN`.
+
+After checks pass on a push to `master`, CI publishes both architectures to
+Docker Hub and GHCR, then creates a [GitHub release](https://github.com/rroller/media-roller/releases)
+for that commit. Tags use `vYYYY.MM.DD-<short SHA>` with the UTC commit date.
+Each release lists merged PRs, direct commits and the matching `sha-<short SHA>`
+image tags. If several pushes arrive together, the newest release includes
+changes since the previous release.
+
+To retry a failed release, rerun the failed jobs in the original push workflow.
+Reruns skip existing releases and superseded commits.
 
 # API
 To download a video, image or GIF directly, use the API endpoint
