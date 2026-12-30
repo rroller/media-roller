@@ -6,6 +6,7 @@ import (
 	"media-roller/templates"
 	"net/http"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/matishsiao/goInfo"
@@ -26,7 +27,7 @@ func AboutIndex(w http.ResponseWriter, _ *http.Request) {
 
 	data := map[string]any{
 		"ytDlpVersion":   CachedYtDlpVersion,
-		"goVersion":      strings.TrimPrefix(utils.RunCommand("go", "version"), "go version "),
+		"goVersion":      strings.TrimPrefix(runtime.Version(), "go"),
 		"pythonVersion":  strings.TrimPrefix(pythonVersion, "Python "),
 		"ffmpegVersion":  newlineRegex.Split(utils.RunCommand("ffmpeg", "-version"), -1),
 		"ffprobeVersion": newlineRegex.Split(utils.RunCommand("ffprobe", "-version"), -1),
