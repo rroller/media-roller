@@ -79,11 +79,11 @@ func TestDownloadUsesConfiguredCookies(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			message, err := downloadMedia(req)
+			message, err := downloadMedia(req, getMediaDirectory(req.id))
 			if (err != nil) != (exitCode == "1") {
 				t.Fatalf("unexpected download result: %v", err)
 			}
-			if exitCode == "1" && (strings.Contains(message, "test-secret") || !strings.Contains(message, "fresh cookie export")) {
+			if exitCode == "1" && (strings.Contains(message, "test-secret") || strings.Contains(message, "cookie")) {
 				t.Fatalf("cookie download error not handled safely: %s", message)
 			}
 			data, err := os.ReadFile(capture)

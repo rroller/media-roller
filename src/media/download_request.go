@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -180,7 +181,7 @@ func invalidFormatValue(value string) bool {
 	return len(value) > 4096 || strings.HasPrefix(strings.TrimSpace(value), "-") || strings.IndexFunc(value, unicode.IsControl) >= 0
 }
 
-func (req downloadRequest) downloaderArgs(cookieFile, proxy string) []string {
+func (req downloadRequest) downloaderArgs(cookieFile, proxy, dir string) []string {
 	var args []string
 	if req.noCookies {
 		args = append(args, "--no-cookies")
@@ -199,7 +200,7 @@ func (req downloadRequest) downloaderArgs(cookieFile, proxy string) []string {
 		"--format-sort", cmp.Or(req.formatSort, "codec:h264"),
 		"--merge-output-format", cmp.Or(req.mergeFormat, "mp4"),
 		"--trim-filenames", "100", "--restrict-filenames", "--write-info-json",
-		"--output", getMediaDirectory(req.id)+"%(id)s.%(ext)s",
+		"--output", filepath.Join(dir, "%(id)s.%(ext)s"),
 	)
 	if req.extractAudio {
 		args = append(args, "--extract-audio")
