@@ -20,6 +20,7 @@ docker run -p 3000:3000 --init --user "$uid:$gid" \
   --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 \
   --cap-drop=ALL --security-opt=no-new-privileges \
   --pids-limit=256 --memory=2g --cpus=2 \
+  -e MR_YTDLP_AUTO_UPDATE="${MR_YTDLP_AUTO_UPDATE:-true}" \
   -v "$PWD/download:/download" \
   -v "$cookies_dir:/app/cookies" \
   media-roller

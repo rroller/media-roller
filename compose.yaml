@@ -11,6 +11,7 @@ services:
       - ./download:/download
       - ./cookies:/app/cookies
     environment:
+      MR_YTDLP_AUTO_UPDATE: "${MR_YTDLP_AUTO_UPDATE:-true}"
       UMASK: "${UMASK:-022}"
     ports:
       - "3000:3000"

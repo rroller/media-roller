@@ -3,9 +3,9 @@ Download videos, MP3 audio, images, animated GIFs and Reddit galleries from your
 Paste a link into the web form to preview and save the file, or send the link
 to the API from a shortcut. Videos default to MP4. Images keep their original format.
 
-Media Roller uses [yt-dlp](https://github.com/yt-dlp/yt-dlp). By default the
-container runs the verified release shipped in the image. Pull a new image
-to update it. The About page shows the version actually running.
+Media Roller checks for [yt-dlp](https://github.com/yt-dlp/yt-dlp) nightly
+updates on startup and every 12 hours by default. Docker verifies each
+nightly before switching versions. The About page shows the active version.
 
 Note: This was written to run on a home network and should not be exposed to public traffic. There's no auth.
 
@@ -38,7 +38,7 @@ See:
 The files are saved to the /download directory which you can mount as needed.
 
 ## Environment variables
-* `MR_YTDLP_AUTO_UPDATE` enables nightly self-updates. Defaults to `false`. Read [updates and verification](#updates-and-verification) before enabling it.
+* `MR_YTDLP_AUTO_UPDATE` defaults to `true`. Set it to `false` to stay on the bundled version. See [updates and verification](#updates-and-verification).
 * `MR_DOWNLOAD_DIR` where downloads are saved. Defaults to `/download`
 * `MR_PROXY` sets the default proxy for video and image downloads. Defaults to empty.
 * `MR_ALLOW_PROXY_OVERRIDE` lets clients set `--proxy` per download. Defaults to `false`. Read the [proxy warning](#proxies) before enabling it.
@@ -59,12 +59,18 @@ the repository's SHA-256 pin. Review key changes independently before
 updating the key and fingerprint. A valid signature identifies the signer
 but cannot guarantee that a release is free of malicious code.
 
-> [!WARNING]
-> If a site needs a newer extractor, `MR_YTDLP_AUTO_UPDATE=true` restores
-> the legacy nightly update on startup and every 12 hours. This lets the
-> upstream updater replace the executable outside the image's signature
-> checks and CI tests. It requires a writable executable location. Recreate
-> the container with the option off to return to the bundled version.
+Nightly updates remain enabled by default. In Docker, Media Roller checks
+the [official nightly channel](https://github.com/yt-dlp/yt-dlp-nightly-builds)
+on startup and every 12 hours. It checks the same signing key and SHA-256
+list, confirms the candidate reports the requested newer version, then
+atomically activates the verified Python archive. The current version keeps
+working during a check and after a failed update. The bundled release stays
+intact and is used again on startup until an update succeeds.
+
+Nightlies are signed upstream but have not gone through this project's image
+tests. To use only the image release, set `MR_YTDLP_AUTO_UPDATE=false` and
+recreate the container. Outside Docker, Media Roller continues to invoke the
+installed yt-dlp's own nightly updater, subject to its installation permissions.
 
 Trivy reports high and critical vulnerabilities for both architectures.
 A fixable critical finding blocks promotion to `latest`. The publish workflow
@@ -376,9 +382,8 @@ users when the creating program requests them.
 
 Grant the selected user access to the download mount and any cookie directory
 and cookie file before restarting. The container does not change existing
-ownership or permissions. Non-root users get a private cache in `/tmp`. Only
-opt-in nightly updates require a writable copy of yt-dlp.
-
+ownership or permissions. The updater uses a private directory under `/tmp`
+and never needs to modify the bundled executable.
 
 ## Hardened Docker settings
 
@@ -396,8 +401,8 @@ The Compose file and local `./docker-run.sh` helper set a read-only root
 filesystem, drop all capabilities, limit resources, and use a 256 MiB temporary
 filesystem. They allow two CPUs, 2 GiB of memory and 256 processes/threads.
 Tune these limits if large conversions need more resources. The bootstrap also
-prevents children from gaining privileges on Linux. Keep nightly updates off
-with a non-executable `/tmp`. These settings apply to new containers started
+prevents children from gaining privileges on Linux. Nightly updates work with
+a read-only root and a non-executable `/tmp`. These settings apply to new containers started
 with these launchers. Pulling the image alone cannot change Docker host settings.
 
 For Unraid, open **Edit → Advanced View → Extra Parameters** and adapt the

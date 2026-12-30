@@ -3,7 +3,6 @@ import ctypes
 import os
 from pathlib import Path
 import re
-import shutil
 import sys
 import tempfile
 
@@ -59,16 +58,7 @@ def configure():
     if not downloads.is_dir() or not os.access(downloads, os.R_OK | os.W_OK | os.X_OK):
         raise ValueError(f"Grant UID {uid} and GID {gid} access to {downloads} or set PUID and PGID")
 
-    home = Path(tempfile.mkdtemp(prefix="media-roller-", dir="/tmp"))
-    os.environ["HOME"] = str(home)
-    if os.environ.get("MR_YTDLP_AUTO_UPDATE", "").lower() == "true":
-        (home / "bin").mkdir(mode=0o700)
-        tool = home / "bin" / "yt-dlp"
-        shutil.copyfile("/usr/local/bin/yt-dlp", tool)
-        tool.chmod(0o700)
-        if not os.access(tool, os.X_OK):
-            raise ValueError("Nightly updates require executable /tmp. Disable MR_YTDLP_AUTO_UPDATE for noexec mounts.")
-        os.environ["PATH"] = str(tool.parent) + os.pathsep + os.environ["PATH"]
+    os.environ["HOME"] = tempfile.mkdtemp(prefix="media-roller-", dir="/tmp")
 
 
 if __name__ == "__main__":

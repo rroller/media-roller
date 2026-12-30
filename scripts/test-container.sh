@@ -10,7 +10,11 @@ test ! -w /app
 test ! -w /usr/local/bin/yt-dlp
 test -w "$HOME"
 touch /download/check
-yt-dlp --version
+stable=$(yt-dlp --version)
+# Offline fixture for the same archive path that verified nightlies use.
+cp /opt/yt-dlp/yt-dlp "$HOME/yt-dlp.pyz"
+chmod 400 "$HOME/yt-dlp.pyz"
+test "$(yt-dlp --version)" = "$stable"
 ffmpeg -version >/dev/null
 '
 # No environment overrides. The bootstrap drops to the Unraid identity.

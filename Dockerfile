@@ -18,6 +18,7 @@ RUN apk add --no-cache gpg gpgv
 COPY scripts/verify_yt_dlp.py scripts/yt-dlp.asc /verify/
 ARG YTDLP_VERSION=2026.12.12
 ARG YTDLP_SHA256=64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf
+RUN gpg --batch --dearmor --output /verify/yt-dlp.gpg /verify/yt-dlp.asc
 RUN python /verify/verify_yt_dlp.py "$YTDLP_VERSION" "$YTDLP_SHA256" /yt-dlp
 
 FROM python-base
@@ -25,13 +26,15 @@ FROM python-base
 ENV MR_DOWNLOAD_DIR="/download"
 
 # Apply stable Alpine security fixes published since the pinned base image.
-RUN apk upgrade --no-cache && apk add --no-cache deno curl
+RUN apk upgrade --no-cache && apk add --no-cache deno curl gpgv
 COPY requirements.txt /tmp/requirements.txt
 # The server does not need pip or its vendored build dependencies at runtime.
 RUN python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r /tmp/requirements.txt && \
     python -m pip uninstall -y pip && \
     python -c 'import ensurepip, pathlib, shutil; shutil.rmtree(pathlib.Path(ensurepip.__file__).parent)'
-COPY --from=verifier --chmod=0555 /yt-dlp /usr/local/bin/yt-dlp
+COPY --from=verifier --chmod=0555 /yt-dlp /opt/yt-dlp/yt-dlp
+COPY --from=verifier /verify/verify_yt_dlp.py /verify/yt-dlp.gpg /opt/yt-dlp/
+COPY --chmod=0555 scripts/yt-dlp.sh /usr/local/bin/yt-dlp
 
 # https://hub.docker.com/r/mwader/static-ffmpeg/tags
 # https://github.com/wader/static-ffmpeg
@@ -54,6 +57,8 @@ RUN --mount=type=tmpfs,target=/tmp \
     PUID=99 PGID=100 UMASK=002 MR_DOWNLOAD_DIR=/tmp/download \
     python3 -I /app/entrypoint.py /bin/sh -ec 'touch /tmp/download/check && \
     test "$(stat -c %u:%g:%a /tmp/download/check)" = "99:100:664" && \
-    test ! -w "$(command -v yt-dlp)" && yt-dlp --version'
+    test ! -w "$(command -v yt-dlp)" && yt-dlp --version && \
+    cp /opt/yt-dlp/yt-dlp "$HOME/yt-dlp.pyz" && chmod 400 "$HOME/yt-dlp.pyz" && \
+    yt-dlp --version'
 
 ENTRYPOINT ["python3", "-I", "/app/entrypoint.py", "/app/media-roller"]
