@@ -155,12 +155,19 @@ class UpdateTests(unittest.TestCase):
             with patch.object(updater, "json_url", return_value=item), self.assertRaises(ValueError):
                 updater.image_pin("library/python", "v")
 
+    def test_curl_cffi_stays_on_supported_patch_line(self):
+        releases = {v: [{"yanked": False}] for v in ("0.17.9", "0.17.10", "0.17.11rc1", "0.18.0")}
+        releases["0.17.11"] = [{"yanked": True}]
+        self.assertEqual(updater.curl_cffi_release(releases), ("0.17.10", releases["0.17.10"]))
+        with self.assertRaises(ValueError):
+            updater.curl_cffi_release({"0.18.0": releases["0.18.0"]})
+
     def test_wheel_digest_and_downgrade(self):
-        for version, digest in [("0.1", "0"*64), ("1.1", "malformed")]:
-            data = {"info": {"version": version}, "urls": [
-                {"yanked": False, "filename": "test-py3-none-any.whl", "digests": {"sha256": digest}}]}
+        for version, digest in [("0.17.0", "0"*64), ("0.17.2", "malformed")]:
+            data = {"releases": {version: [
+                {"yanked": False, "filename": "test-py3-none-any.whl", "digests": {"sha256": digest}}]}}
             with patch.object(updater, "json_url", return_value=data), self.assertRaises(ValueError):
-                updater.python_pins("curl_cffi==1.0 --hash=sha256:old", "3.15.3")
+                updater.python_pins("curl_cffi==0.17.1 --hash=sha256:old", "3.15.3")
 
     def test_rejects_prerelease(self):
         release = {"tag_name": "2026.10.26", "draft": False, "prerelease": True}

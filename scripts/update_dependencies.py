@@ -129,6 +129,17 @@ def image_pin(repository, tag):
     return f"{tag}@{info['digest']}"
 
 
+def curl_cffi_release(releases):
+    # yt-dlp 2026.12.12 and the current nightly disable curl_cffi >= 0.18.
+    # Keep picking up patches on the supported branch until both accept 0.18.
+    candidates = [v for v, files in releases.items()
+                  if re.fullmatch(r"0\.17\.\d+", v) and any(not f["yanked"] for f in files)]
+    if not candidates:
+        raise ValueError("No compatible curl_cffi release")
+    version = max(candidates, key=version_tuple)
+    return version, releases[version]
+
+
 def python_pins(current, python_version):
     # Only include universal wheels and musl wheels for the two runtime platforms.
     # pip checks compatibility and refuses any new, unpinned transitive dependency.
@@ -136,13 +147,16 @@ def python_pins(current, python_version):
     abi = "cp" + "".join(python_version.split(".")[:2])
     for package in ("curl_cffi", "cffi", "pycparser", "certifi", "yt-dlp-ejs"):
         data = json_url(f"https://pypi.org/pypi/{package}/json")
-        version = data["info"]["version"]
+        if package == "curl_cffi":
+            version, files = curl_cffi_release(data["releases"])
+        else:
+            version, files = data["info"]["version"], data["urls"]
         old = re.search(rf"^{package}==([0-9.]+) ", current, re.M)
         if (not old or not re.fullmatch(r"\d+(?:\.\d+)+", version)
                 or version_tuple(version) < version_tuple(old[1])):
             raise ValueError(f"Invalid version or downgrade for {package}")
         hashes = set()
-        for file in data["urls"]:
+        for file in files:
             name = file["filename"]
             if file["yanked"] or not (name.endswith("-none-any.whl") or
                     (re.search(r"-musllinux_\d+_\d+_(aarch64|x86_64)\.whl$", name)

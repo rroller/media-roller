@@ -17,7 +17,11 @@ Note: This was written to run on a home network and should not be exposed to pub
 # Running
 For local use, install [yt-dlp](https://github.com/yt-dlp/yt-dlp),
 [FFmpeg](https://github.com/FFmpeg/FFmpeg) and curl (for images).
-The Docker image includes all three. To run locally, clone the repo and run
+For Muse share links, yt-dlp also needs a compatible `curl_cffi` (currently
+`0.17.x`) to handle HTTP 103 Early Hints. Check `yt-dlp --list-impersonate-targets`
+for available browsers. The Docker image includes these dependencies.
+
+To run locally, clone the repo and run
 ```bash
 ./run.sh
 ```
