@@ -1,7 +1,6 @@
 package media
 
 import (
-	"bytes"
 	"cmp"
 	"crypto/md5"
 	"errors"
@@ -10,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -19,6 +17,7 @@ import (
 	"media-roller/templates"
 
 	"github.com/rs/zerolog/log"
+	"golang.org/x/sync/singleflight"
 )
 
 type Media struct {
@@ -117,7 +116,25 @@ func FetchMediaApi(w http.ResponseWriter, r *http.Request) {
 	streamFileToClientById(w, r, medias[0].Id)
 }
 
+var downloads singleflight.Group
+
+type downloadResult struct {
+	files   []Media
+	message string
+}
+
 func getMediaResults(req downloadRequest) ([]Media, string, error) {
+	// The ID includes the URL and options. Share the cache check, download
+	// and conversion, but let every HTTP request stream its own response.
+	result, err, _ := downloads.Do(req.id, func() (any, error) {
+		files, message, err := loadOrDownload(req)
+		return downloadResult{files: files, message: message}, err
+	})
+	download := result.(downloadResult)
+	return download.files, download.message, err
+}
+
+func loadOrDownload(req downloadRequest) ([]Media, string, error) {
 	if !isValidId(req.id) {
 		return nil, "Invalid download ID", errors.New("invalid download ID")
 	}
@@ -191,29 +208,6 @@ func downloadMedia(req downloadRequest, dir string) (string, error) {
 	}
 
 	return "", nil
-}
-
-func ensureIosCompatible(dir, id string) error {
-	files, err := listMedia(dir, id)
-	if err != nil {
-		return err
-	}
-	for _, media := range files {
-		input := filepath.Join(dir, media.Name)
-		tmp := input + ".ios.tmp.mp4"
-		cmd := exec.Command("ffmpeg", "-y", "-i", input, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", tmp)
-		var stderrBuf bytes.Buffer
-		cmd.Stderr = &stderrBuf
-		if err := cmd.Run(); err != nil {
-			_ = os.Remove(tmp)
-			return fmt.Errorf("ffmpeg iOS compatibility conversion failed: %w: %s", err, strings.TrimSpace(stderrBuf.String()))
-		}
-		if err := os.Rename(tmp, input); err != nil {
-			_ = os.Remove(tmp)
-			return err
-		}
-	}
-	return nil
 }
 
 // Returns the relative directory containing the media file, with a trailing slash.
