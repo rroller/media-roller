@@ -32,6 +32,7 @@ var (
 	mergeFormats      = regexp.MustCompile(`^(avi|flv|mkv|mov|mp4|webm)(/(avi|flv|mkv|mov|mp4|webm))*$`)
 	videoFormats      = regexp.MustCompile(`^(avi|flv|gif|mkv|mov|mp4|webm|aac|aiff|alac|flac|m4a|mka|mp3|ogg|opus|vorbis|wav)$`)
 	playlistSelection = regexp.MustCompile(`^[0-9,:-]*[0-9][0-9,:-]*$`)
+	museShare         = regexp.MustCompile(`^(?i:https?://(?:www\.)?muse\.ai)/share/m/[A-Za-z0-9_-]+/?(?:[?#]|$)`)
 	bareDomain        = regexp.MustCompile(`^([a-zA-Z0-9][a-zA-Z0-9-]*\.)+[a-zA-Z]{2,}(:[0-9]+)?([/?#]|$)`)
 )
 
@@ -200,6 +201,11 @@ func invalidFormatValue(value string) bool {
 
 func (req downloadRequest) downloaderArgs(cookieFile, proxy, dir string) []string {
 	var args []string
+	// Muse can send 103 Early Hints before the share page. Use yt-dlp's
+	// curl-backed generic extractor so it reads the final response.
+	if museShare.MatchString(req.mediaURL) {
+		args = append(args, "--extractor-args", "generic:impersonate")
+	}
 	if req.noCookies {
 		args = append(args, "--no-cookies")
 	} else if cookieFile != "" {

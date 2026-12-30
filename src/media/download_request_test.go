@@ -305,3 +305,33 @@ func TestBadOptionErrorsNameOnlyTheOption(t *testing.T) {
 		}
 	}
 }
+
+func TestMuseShareUsesBrowserHTTP(t *testing.T) {
+	for _, tc := range []struct {
+		source string
+		want   bool
+	}{
+		{"muse.ai/share/m/Example123", true},
+		{"https://MUSE.AI/share/m/Example123/?ref=test", true},
+		{"https://www.muse.ai/share/m/Example123", true},
+		{"https://muse.ai/share/m/", false},
+		{"https://muse.ai/other", false},
+		{"https://muse.ai.example.com/share/m/Example123", false},
+		{"https://example.com/?next=https://muse.ai/share/m/Example123", false},
+	} {
+		for _, preset := range []string{"", "ios", "mp3"} {
+			req, err := parseDownloadRequest("url=" + url.QueryEscape(tc.source) + "&preset=" + preset)
+			if err != nil {
+				t.Fatal(err)
+			}
+			args := req.downloaderArgs("", "", "downloads")
+			if !slices.Equal(args[len(args)-2:], []string{"--", req.mediaURL}) {
+				t.Fatalf("missing URL boundary for %s", tc.source)
+			}
+			i := slices.Index(args, "--extractor-args")
+			if (i >= 0) != tc.want || (i >= 0 && args[i+1] != "generic:impersonate") {
+				t.Errorf("%s preset %q: incorrect extractor options %q", tc.source, preset, args)
+			}
+		}
+	}
+}

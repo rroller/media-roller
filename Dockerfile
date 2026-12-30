@@ -46,8 +46,9 @@ COPY static /app/static
 
 WORKDIR /app
 
-# Sanity check
+# Installing curl_cffi alone does not guarantee yt-dlp supports its version.
 RUN yt-dlp --version && \
+    yt-dlp --list-impersonate-targets | grep -E 'curl_cffi[[:space:]]*$' && \
     ffmpeg -version
 
 COPY scripts/entrypoint.py /app/entrypoint.py
