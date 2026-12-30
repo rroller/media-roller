@@ -15,7 +15,7 @@
 </svg>
 <header class="masthead">
     <a class="brand" href="/">
-        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="currentColor"/><path d="M10 12v11l8-5.5zm10 0v11l8-5.5z" fill="#0b1518"/></svg>
+        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="currentColor"/><path d="M10 12v11l8-5.5zm10 0v11l8-5.5z" fill="#fff"/></svg>
         Media Roller
     </a>
     <a class="about" href="/about">About</a>
@@ -26,7 +26,7 @@
         <form id="download-form" action="/fetch" method="GET">
             <label class="url-field">
                 <svg class="icon" aria-hidden="true"><use href="#link"/></svg>
-                <input name="url" type="url" placeholder="Paste a video, image or gallery link" aria-label="Media URL" required value="{{.url}}" autofocus>
+                <input name="url" type="url" placeholder="Paste a media URL" aria-label="Media URL" required value="{{.url}}" autofocus>
             </label>
             <select name="preset" aria-label="Download format">
                 <option value="">Auto</option>

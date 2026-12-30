@@ -1,18 +1,19 @@
-body { background-color: #14191d; }
+body { background-color: #43464a; }
 .container { min-height: 100vh; }
 
 .home {
     color-scheme: dark;
-    --accent: #73e3bc;
-    --muted: #a8b4bd;
-    --line: #334048;
-    --panel: #1c242a;
+    --primary: #007bff;
+    --accent: #80bdff;
+    --muted: #ced4da;
+    --line: #6c757d;
+    --panel: #343a40;
     margin: 0 auto;
     width: min(1140px, 92%);
     min-height: 100vh;
     display: flex;
     flex-direction: column;
-    color: #f1f6f7;
+    color: #f8f9fa;
     font: 16px/1.5 system-ui, sans-serif;
 }
 
@@ -26,7 +27,7 @@ body { background-color: #14191d; }
 .home button, .home select { cursor: pointer; }
 .home button:disabled, .home select:disabled { cursor: wait; opacity: .7; }
 .home main { flex: 1; }
-.home footer { padding: 2.5rem 0 1.2rem; color: var(--muted); font-size: .8rem; }
+.home footer { padding: 1.5rem 0 1rem; color: var(--muted); font-size: .8rem; }
 .home :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .home .url-field input:focus { outline: none; }
 .icon {
@@ -47,58 +48,60 @@ body { background-color: #14191d; }
     gap: .6rem;
 }
 .masthead, .actions, .library-heading { justify-content: space-between; }
-.masthead { padding: 1.3rem 0; border-bottom: 1px solid var(--line); }
+.masthead { padding: 1rem 0; border-bottom: 1px solid var(--line); }
 .brand { font-size: 1.25rem; font-weight: 700; letter-spacing: -.045em; }
-.brand svg { color: var(--accent); }
+.brand svg { color: var(--primary); }
 .home .about { color: var(--muted); font-size: .9rem; }
-.composer { margin: clamp(1.5rem, 5vw, 3rem) 0; }
+.composer { margin: clamp(1rem, 3vw, 2rem) 0; }
 #download-form {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: .65rem;
-    margin-top: 1rem;
+    gap: .5rem;
+    margin-top: .75rem;
 }
 .url-field, .home select, #library-search input {
-    border: 1px solid var(--line);
-    border-radius: .65rem;
-    background: var(--panel);
-    padding: 0 1rem;
-    min-height: 3.2rem;
+    color-scheme: light;
+    color: #495057;
+    border: 1px solid #ced4da;
+    border-radius: .35rem;
+    background: #fff;
+    padding: 0 .75rem;
+    min-height: 2.75rem;
     min-width: 0;
 }
-.url-field { color: var(--muted); }
-.url-field:focus-within { border-color: var(--accent); }
-.url-field input { background: none; min-width: 0; width: 100%; color: #fff; }
-.home input::placeholder { color: var(--muted); opacity: 1; }
+.url-field .icon { color: var(--line); }
+.url-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(0 123 255 / 25%); }
+.url-field input { background: none; min-width: 0; width: 100%; }
+.home input::placeholder { color: var(--line); opacity: 1; }
 .home select { padding-right: .5rem; }
 #button-submit {
-    background: var(--accent);
-    color: #0d2c24;
-    border-radius: .65rem;
-    font-weight: 650;
-    padding: .8rem 1.4rem;
+    background: var(--primary);
+    color: #fff;
+    border-radius: .35rem;
+    font-weight: 600;
+    padding: .5rem 1.1rem;
     justify-content: center;
 }
-#button-submit:hover { background: #95efcf; }
+#button-submit:hover { background: #0069d9; }
 
-.library-heading { margin: 0 0 1.1rem; }
-#library-search input { width: min(40vw, 15rem); min-height: 2.5rem; font-size: .9rem; }
+.library-heading { margin: 0 0 .75rem; }
+#library-search input { width: min(40vw, 15rem); min-height: 2.25rem; font-size: .9rem; }
 #download-count { font-size: .85rem; color: var(--muted); padding-left: .3rem; }
 .media-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-    gap: 1.25rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 1rem;
 }
 .media-card {
     min-width: 0;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    border-radius: 1rem;
+    border-radius: .5rem;
     border: 1px solid var(--line);
     background: var(--panel);
 }
-.previews { background: #0c1013; }
+.previews { background: #000; }
 .preview {
     aspect-ratio: 16/9;
     position: relative;
@@ -126,13 +129,13 @@ body { background-color: #14191d; }
     padding: .35rem .6rem;
     border-radius: .45rem;
     font-size: .8rem;
-    background: #0d141bea;
+    background: rgb(0 0 0 / 80%);
 }
-.card-details { flex: 1; display: flex; flex-direction: column; padding: 1rem; }
+.card-details { flex: 1; display: flex; flex-direction: column; padding: .75rem; }
 .file-info, .card-details time, #no-matches { color: var(--muted); font-size: .8rem; }
 .file-info span {
-    background: #223d37;
-    color: var(--accent);
+    background: #495057;
+    color: #f8f9fa;
     font-size: .72rem;
     font-weight: 650;
     padding: .15rem .45rem;
@@ -141,15 +144,15 @@ body { background-color: #14191d; }
 .file-info a { flex: 1; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-details h3 {
     font-size: 1.05rem;
-    margin: .75rem 0 .3rem;
+    margin: .5rem 0 .2rem;
     overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
 }
-.card-details time { margin-bottom: 1rem; }
-.actions { margin-top: auto; border-top: 1px solid var(--line); padding-top: .6rem; }
+.card-details time { margin-bottom: .65rem; }
+.actions { margin-top: auto; border-top: 1px solid var(--line); padding-top: .35rem; }
 .home .actions a { color: var(--accent); padding: .5rem 0; font-size: .9rem; font-weight: 600; }
 .actions button { background: none; color: var(--muted); width: 40px; height: 40px; justify-content: center; }
 .actions button:hover { color: #ff9e99; }
@@ -158,7 +161,7 @@ body { background-color: #14191d; }
     #download-form { grid-template-columns: minmax(0, 1fr) auto; }
     .url-field { grid-column: 1 / -1; padding: 0 .7rem; }
     .url-field input, #library-search input { font-size: 1rem; }
-    #button-submit { padding: .75rem 1rem; }
+    #button-submit { padding: .5rem 1rem; }
     .home h1, .home h2 { font-size: 1.15rem; }
     .library-heading { flex-wrap: wrap; }
 }
@@ -215,7 +218,7 @@ body { background-color: #14191d; }
 }
 
 #job-progress[data-stage="completed"] {
-    --fill: #69dfb4;
+    --fill: var(--accent);
     color: var(--fill);
 }
 
