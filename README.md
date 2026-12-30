@@ -105,7 +105,8 @@ the folder list and recently viewed metadata for up to a minute between
 requests. Downloads, deletions and cleanup refresh the list. The first
 search for an uncommon term may need to read the whole library.
 
-Video thumbnails load as you scroll. Media Roller uses FFmpeg to create
+Video previews use still images until you tap Play. The first two cards
+can show previews immediately, and others load as you scroll. Media Roller uses FFmpeg to create
 them on demand and reuses up to 128 previews in memory (at most 16 MiB of
 JPEG data). It leaves the download folders and retention dates unchanged.
 Cards show the title when available, the file size and the time the
@@ -115,6 +116,24 @@ folder timestamp. Source links omit credentials, URL fragments and query
 parameters except for YouTube's video ID. Links that require signed query
 parameters may no longer open directly. Anyone with access to the library
 can see the displayed titles and links.
+
+## Convert a saved download
+
+Select **Convert** on a video card, choose a format, and press **Convert**.
+For downloads with several files, select the file first. The server uses the
+saved file, so you can convert it even if the original link has expired.
+The result appears as a separate library card. Deleting either copy leaves
+the other in place. Repeating the same conversion reuses the saved result.
+
+Videos support **iPhone**, **Messaging**, **MP3 audio**, **GIF clip** and
+**Data saver**. GIF clips use the same start and duration controls as new
+downloads. MP3 needs an audio track. Saved audio files other than MP3 can
+also be converted to MP3. Images and existing MP3s have no conversion menu.
+**Auto** and **Original** choose streams when downloading from a site.
+
+Use **Run in background** to keep browsing during a conversion. Conversions
+share the download queue and timeout. The server uses a temporary copy
+when the download drive does not support hard links.
 
 ## Download progress
 
@@ -321,6 +340,14 @@ to a full conversion.
 Simultaneous requests for the same download ID share one download and
 conversion within a server process. Different presets use separate downloads.
 A failed request can be retried.
+
+## Saved conversion requests
+
+Send a form-encoded `POST` to `/media/convert` with the saved download
+`id`, a one-based `item` (default 1) and a `preset` of `ios`, `messaging`,
+`mp3`, `gif` or `data-saver`. GIFs also accept `start` and `duration`.
+The ID comes from the card's download link. The response is a result page,
+or a progress stream when the request accepts `application/x-ndjson`.
 
 ## Images and animated GIFs
 

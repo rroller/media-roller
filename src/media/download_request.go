@@ -16,6 +16,7 @@ import (
 
 // Only these fields can affect yt-dlp. No query key becomes a command argument.
 type downloadRequest struct {
+	saved                         *savedInput
 	mediaURL, id, proxy           string
 	format, formatSort            string
 	mergeFormat, recodeVideo      string
@@ -118,16 +119,8 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 		cacheArgs[key] = value
 	}
 	if req.preset == "gif" {
-		if len(query["start"]) > 1 || len(query["duration"]) > 1 {
-			return downloadRequest{}, errors.New("provide only one GIF start and duration")
-		}
-		req.clipStart, err = strconv.Atoi(cmp.Or(query.Get("start"), "0"))
-		if err != nil || req.clipStart < 0 || req.clipStart > 86400 {
-			return downloadRequest{}, errors.New("GIF start must be 0 to 86400 whole seconds")
-		}
-		req.clipDuration, err = strconv.Atoi(cmp.Or(query.Get("duration"), "5"))
-		if err != nil || req.clipDuration < 1 || req.clipDuration > 15 {
-			return downloadRequest{}, errors.New("GIF duration must be 1 to 15 whole seconds")
+		if err := req.parseClip(query); err != nil {
+			return downloadRequest{}, err
 		}
 		// GetMD5Hash sorts values independently of keys. Keep the times ordered.
 		cacheArgs["clip"] = strconv.Itoa(req.clipStart) + ":" + strconv.Itoa(req.clipDuration)
@@ -157,6 +150,22 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 		return downloadRequest{}, err
 	}
 	return req, nil
+}
+
+func (req *downloadRequest) parseClip(query url.Values) error {
+	var err error
+	if len(query["start"]) > 1 || len(query["duration"]) > 1 {
+		return errors.New("provide only one GIF start and duration")
+	}
+	req.clipStart, err = strconv.Atoi(cmp.Or(query.Get("start"), "0"))
+	if err != nil || req.clipStart < 0 || req.clipStart > 86400 {
+		return errors.New("GIF start must be 0 to 86400 whole seconds")
+	}
+	req.clipDuration, err = strconv.Atoi(cmp.Or(query.Get("duration"), "5"))
+	if err != nil || req.clipDuration < 1 || req.clipDuration > 15 {
+		return errors.New("GIF duration must be 1 to 15 whole seconds")
+	}
+	return nil
 }
 
 func validateProxyOverride(address string) error {

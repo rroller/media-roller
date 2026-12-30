@@ -17,7 +17,7 @@ type iosPlan struct {
 }
 
 func planIOS(ctx context.Context, input string) iosPlan {
-	cmd := mediaCommand(ctx, "ffprobe", "-v", "error", "-of", "json", "-show_entries",
+	cmd := mediaCommand(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-of", "json", "-show_entries",
 		"stream=codec_type,codec_name,profile,pix_fmt,codec_tag_string:format_tags=major_brand", input)
 	var probe struct {
 		Streams []struct {
@@ -123,7 +123,7 @@ func ensureIosCompatible(ctx context.Context, dir, id string) error {
 		}
 		output := strings.TrimSuffix(input, filepath.Ext(input)) + ".mp4"
 		tmp := input + ".ios.tmp.mp4"
-		args := []string{"-nostdin", "-v", "error", "-y", "-i", input}
+		args := []string{"-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file,pipe", "-i", input, "-map", "0:V:0", "-map", "0:a:0?"}
 		if plan.copyVideo {
 			args = append(args, "-c:v", "copy")
 		} else {

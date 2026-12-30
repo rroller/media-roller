@@ -95,13 +95,17 @@ func DeleteMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 func FetchMedia(w http.ResponseWriter, r *http.Request) {
-	w.Header().Add("Vary", "Accept")
 	req, validationErr := parseDownloadRequest(r.URL.RawQuery)
 	if validationErr != nil {
 		http.Error(w, validationErr.Error(), http.StatusBadRequest)
 		return
 	}
 
+	renderDownload(w, r, req)
+}
+
+func renderDownload(w http.ResponseWriter, r *http.Request, req downloadRequest) {
+	w.Header().Add("Vary", "Accept")
 	defer holdDownload(req.id)()
 	if r.Header.Get("Accept") == "application/x-ndjson" {
 		streamProgress(w, r, startDownload(req))
@@ -116,6 +120,9 @@ func FetchMedia(w http.ResponseWriter, r *http.Request) {
 		"cards":        library(media),
 		"error":        ytdlpErrorMessage,
 		"ytDlpVersion": cachedYtDlpVersion.Load(),
+	}
+	if req.saved != nil {
+		data["url"] = ""
 	}
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -199,8 +206,15 @@ func (job *downloadJob) loadOrDownload(req downloadRequest) ([]Media, string, er
 			log.Warn().Err(err).Msg("Unable to clean up temporary download")
 		}
 	}()
-	job.update("downloading")
-	message, err := job.downloadMedia(ctx, req, stage)
+	var message string
+	if req.saved != nil {
+		job.update("converting")
+		message, err = job.convertSaved(ctx, req, stage)
+		job.title = req.saved.title
+	} else {
+		job.update("downloading")
+		message, err = job.downloadMedia(ctx, req, stage)
+	}
 	if ctx.Err() != nil {
 		return nil, "Download timed out. Try again or increase MR_DOWNLOAD_TIMEOUT on the server.", ctx.Err()
 	}
@@ -290,6 +304,10 @@ func (job *downloadJob) downloadMedia(ctx context.Context, req downloadRequest, 
 			return "No MP3 was produced. Check that the source contains audio.", errors.New("no MP3 output")
 		}
 	}
+	return job.applyVideoPreset(ctx, req, dir)
+}
+
+func (job *downloadJob) applyVideoPreset(ctx context.Context, req downloadRequest, dir string) (string, error) {
 	if req.convertsVideo() {
 		job.update("converting")
 		return req.convertVideo(ctx, dir)
