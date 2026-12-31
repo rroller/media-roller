@@ -55,6 +55,15 @@ body { background-color: #43464a; }
 .masthead nav a[aria-current] { color: var(--accent); font-weight: 600; }
 
 .about-page { padding: 1.25rem 0; }
+.dependency-warning {
+    margin-top: .75rem;
+    padding: .75rem 1rem;
+    border-left: .25rem solid #ffcf75;
+    background: var(--panel);
+    overflow-wrap: anywhere;
+}
+.dependency-warning strong { color: #ffcf75; }
+.dependency-warning ul { margin: .25rem 0 0; padding-left: 1.15rem; }
 .about-page table { margin-top: .75rem; width: 100%; border-collapse: collapse; table-layout: fixed; }
 .about-page td { padding: .25rem 0; vertical-align: top; overflow-wrap: anywhere; }
 .about-page td:first-child { width: 6rem; color: var(--muted); }

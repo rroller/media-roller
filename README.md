@@ -7,6 +7,12 @@ Media Roller checks for [yt-dlp](https://github.com/yt-dlp/yt-dlp) nightly
 updates on startup and every 12 hours by default. Docker verifies each
 nightly before switching versions. The About page shows the active version.
 
+Open **About** to see the Media Roller release, Git commit, UTC build date
+and Alpine Linux version (on Alpine). Local builds show Development.
+Dependency warnings explain which features may be affected. Checks run
+when you open About and are cached for 30 seconds or until yt-dlp changes
+version. The home page does not run these checks.
+
 Note: This was written to run on a home network and should not be exposed to public traffic. There's no auth.
 
 ![Screenshot 1](https://i.imgur.com/lxwf1qU.png)

@@ -5,21 +5,36 @@
     {{if .updates.Checking}}<meta http-equiv="refresh" content="5">{{end}}
     <title>About · Media Roller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="/static/css/style.css?v=4">
+    <link rel="stylesheet" href="/static/css/style.css?v=5">
 </head>
 <body class="home">
 {{template "masthead.html" "about"}}
 <main class="about-page">
     <h1>About</h1>
+    {{if .tools.Warnings}}
+    <aside class="dependency-warning" role="alert">
+        <strong>Dependency warnings</strong>
+        <ul>{{range .tools.Warnings}}<li>{{.}}</li>{{end}}</ul>
+    </aside>
+    {{end}}
     <table>
         <tbody>
+        <tr>
+            <td>Version</td>
+            <td>{{.version}}</td>
+        </tr>
+        <tr>
+            <td>Commit</td>
+            <td>{{if .commit}}<a href="https://github.com/rroller/media-roller/commit/{{.commit}}" title="{{.commit}}">{{printf "%.7s" .commit}}</a>{{else}}Unknown{{end}}</td>
+        </tr>
+        <tr><td>Built</td><td>{{.built}}</td></tr>
         <tr>
             <td>Source</td>
             <td><a href="https://github.com/rroller/media-roller">rroller/media-roller</a></td>
         </tr>
         <tr>
             <td><a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a></td>
-            <td>{{.ytDlpVersion}}</td>
+            <td>{{or .tools.YtDlp "Unavailable"}}</td>
         </tr>
         <tr>
             <td>Nightly</td>
@@ -43,10 +58,10 @@
         </tr>
         <tr>
             <td><a href="https://www.python.org/downloads/">Python</a></td>
-            <td>{{ $.pythonVersion }}</td>
+            <td>{{or .tools.Python "Unavailable"}}</td>
         </tr>
-        <tr><td>deno</td><td>{{ $.deno }}</td></tr>
-        <tr><td>os</td><td>{{ $.os }}</td></tr>
+        <tr><td>deno</td><td>{{or .tools.Deno "Unavailable"}}</td></tr>
+        <tr><td>OS</td><td>{{if .alpine}}Alpine Linux {{.alpine}}{{else}}{{.os}}{{end}}</td></tr>
         <tr><td>kernel</td><td>{{ $.kernel }}</td></tr>
         <tr><td>core</td><td>{{ $.core }}</td></tr>
         <tr><td>platform</td><td>{{ $.platform }}</td></tr>
@@ -54,11 +69,11 @@
         <tr><td>cpus</td><td>{{ $.cpus }}</td></tr>
         <tr>
             <td><a href="https://www.ffmpeg.org/download.html">ffmpeg</a></td>
-            <td>{{range $element := .ffmpegVersion}}{{ $element }}<br>{{end}}</td>
+            <td>{{range .tools.FFmpeg}}{{.}}<br>{{else}}Unavailable{{end}}</td>
         </tr>
         <tr>
             <td><a href="https://www.ffmpeg.org/download.html">ffprobe</a></td>
-            <td>{{range $element := .ffprobeVersion}}{{ $element }}<br>{{end}}</td>
+            <td>{{range .tools.FFprobe}}{{.}}<br>{{else}}Unavailable{{end}}</td>
         </tr>
         </tbody>
     </table>

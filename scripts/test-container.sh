@@ -35,15 +35,29 @@ container=$(docker run -d --network none --read-only --cap-drop=ALL \
   --tmpfs /tmp:rw,nodev,nosuid,noexec,mode=1777 \
   --tmpfs /download:rw,nodev,nosuid,noexec,uid=99,gid=100 "$image")
 trap 'docker rm -f "$container" >/dev/null' EXIT
-docker exec -i "$container" python3 -I - <<'PY'
+docker exec -i "$container" python3 -I - "${GITHUB_SHA:-}" "${EXPECTED_VERSION:-}" "${EXPECTED_DATE:-}" <<'PY'
+from datetime import datetime
+from pathlib import Path
+import sys
 from time import sleep
 from urllib.request import urlopen
 
+commit, version, timestamp = sys.argv[1:]
+built = ""
+if timestamp:
+    dt = datetime.fromisoformat(timestamp)
+    built = f"{dt:%b} {dt.day}, {dt:%Y · %H:%M UTC}"
+alpine = Path("/etc/alpine-release").read_text().strip()
 for attempt in range(30):
     try:
         with urlopen("http://127.0.0.1:3000/about", timeout=5) as response:
-            if response.status == 200 and b"Golang" in response.read():
-                break
+            page = response.read().decode()
+            for expected in ("Golang", "Alpine Linux", alpine, commit, version, built):
+                if expected and expected not in page:
+                    raise SystemExit(f"About is missing {expected}")
+            if "Dependency warnings" in page:
+                raise SystemExit("Unexpected About status in the release image")
+            break
     except OSError:
         pass
     sleep(0.5)
