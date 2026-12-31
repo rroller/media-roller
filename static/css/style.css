@@ -244,7 +244,7 @@ body { background-color: #43464a; }
 .video-cover img { inset: 0; object-fit: contain; }
 .video-cover svg { position: relative; }
 .video-cover:focus-visible { outline-offset: -3px; }
-.actions .convert-open {
+.actions .convert-open, .actions .trim-open {
     width: auto;
     padding: .5rem 0;
     font-size: .9rem;
@@ -252,7 +252,7 @@ body { background-color: #43464a; }
     color: var(--accent);
     gap: .35rem;
 }
-.actions .convert-open:hover { color: #fff; }
+.actions .convert-open:hover, .actions .trim-open:hover { color: #fff; }
 #convert-dialog {
     width: min(24rem, 92%);
     padding: 1.25rem;
@@ -272,3 +272,16 @@ body { background-color: #43464a; }
 .convert-actions button[type="submit"] { background: var(--primary); color: white; font-weight: 600; }
 
 .play-error { position: absolute; bottom: 0; width: 100%; text-align: center; background: rgb(0 0 0 / 80%); padding: .5rem; }
+
+.actions { gap: .35rem; }
+@container (max-width: 305px) {
+    .actions .convert-open svg, .actions a svg { display: none; }
+}
+.media-card { container-type: inline-size; }
+#trim-video { width: 100%; max-height: 28vh; background: black; border-radius: .35rem; }
+#trim-tools { display: flex; gap: .25rem; }
+#trim-tools button { flex: 1; min-height: 42px; border-radius: .35rem; padding: .25rem; background: #495057; font-size: .875rem; }
+#trim-tools button:hover { background: #5a6268; }
+#trim-tools button:disabled { cursor: default; }
+#convert-dialog:has(#trim-tools:not([hidden])) { width: min(30rem, 94%); padding: 1rem; }
+#convert-form .clip-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }

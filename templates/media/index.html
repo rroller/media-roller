@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <title>Media Roller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="/static/css/style.css?v=2">
-    <script defer src="/static/progress.js?v=2"></script>
+    <link rel="stylesheet" href="/static/css/style.css?v=3">
+    <script defer src="/static/progress.js?v=3"></script>
 </head>
 <body class="home">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -109,6 +109,7 @@
                             <button class="convert-open" type="button" aria-haspopup="dialog" hidden>
                                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Convert
                             </button>
+                            <button class="trim-open" type="button" aria-haspopup="dialog" hidden>Trim</button>
                             <template class="convert-items">
                                 {{range .}}<option value="{{.Position}}" data-audio="{{.IsAudio}}">{{.Position}} · {{.Name}}</option>{{end}}
                             </template>
@@ -144,8 +145,16 @@
         <p class="convert-title"></p>
         <input type="hidden" name="id">
         <label hidden>Saved file<select name="item"></select></label>
-        <label>Format<select name="preset" aria-describedby="convert-hint">{{template "formats" .}}</select></label>
+        <label>Format<select name="preset" aria-describedby="convert-hint">{{template "formats" .}}
+            <option value="trim" data-hint="Save the selection as an MP4.">Trim video</option>
+        </select></label>
+        <div id="trim-player" hidden></div>
         <div class="clip-fields">{{template "timing" .}}</div>
+        <div id="trim-tools" hidden>
+            <button type="button" data-mark="start">Set start</button>
+            <button type="button" data-mark="end">Set end</button>
+            <button type="button" id="preview-clip">Preview</button>
+        </div>
         <p id="convert-hint"></p>
         <p role="status" id="convert-status">The original stays in your library.</p>
         <div class="convert-actions">
@@ -170,7 +179,7 @@
                 <label>Start (seconds)
                     <input type="number" name="start" min="0" max="86400" value="{{or .clipStart 0}}" inputmode="numeric">
                 </label>
-                <label>Duration (1–15 s)
+                <label><span>Duration (1–15 s)</span>
                     <input type="number" name="duration" min="1" max="15" value="{{or .clipDuration 5}}" inputmode="numeric">
                 </label>
 {{end}}
