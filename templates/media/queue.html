@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Download queue · Media Roller</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/static/css/style.css?v=queue">
+    <script defer src="/static/queue.js"></script>
+</head>
+<body class="home queue">
+<header class="masthead">
+    <a class="brand" href="/">
+        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="currentColor"/><path d="M10 12v11l8-5.5zm10 0v11l8-5.5z" fill="#fff"/></svg>
+        Media Roller
+    </a>
+    <a class="about" href="/">Downloads</a>
+</header>
+<main>
+    <h1>Download queue</h1>
+    <p>Shared across devices. Canceling stops the job for everyone.</p>
+    <p id="queue-error" role="status" hidden>Unable to refresh. Trying again…</p>
+    <div id="jobs">{{block "jobs" .}}
+        {{range .}}
+        <article class="queue-row" data-stage="{{.Stage}}">
+            <div>
+                <h2>{{.Source}}</h2>
+                <div class="job-meta">{{.Preset}} · {{.Started.Format "15:04:05 UTC"}}</div>
+            </div>
+            {{if or .CanCancel .CanRetry}}
+            <form method="post" action="/queue">
+                <input type="hidden" name="id" value="{{.Token}}">
+                {{if .CanCancel}}<button name="action" value="cancel">Cancel</button>
+                {{else}}<button name="action" value="retry">Retry</button>{{end}}
+            </form>
+            {{else if .DownloadID}}
+            <a href="/download?id={{.DownloadID}}&amp;archive=zip">Download</a>
+            {{end}}
+            <div class="job-stats">
+                <strong>{{.Stage}}</strong>
+                {{if .Total}} · Image {{.Item}} of {{.Total}}{{end}}
+                {{if .Percent}} · {{.Percent}}%{{end}}
+                {{if .Speed}} · {{rate .Speed}}{{end}}
+                {{if .ETA}} · {{remaining .ETA}} left{{end}}
+            </div>
+            {{if .Message}}<div class="job-meta">{{.Message}}</div>{{end}}
+            {{if .CanCancel}}<progress aria-label="Job progress" max="100" {{if .Percent}}value="{{.Percent}}"{{end}}></progress>{{end}}
+        </article>
+        {{else}}<p class="queue-empty">No active or recent jobs. <a href="/">Start a download</a></p>{{end}}
+    {{end}}</div>
+    <p>Shows up to 20 recent jobs from the last 30 minutes.</p>
+</main>
+</body>
+</html>

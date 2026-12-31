@@ -333,6 +333,7 @@
     const stage = document.querySelector('#job-stage');
     const estimate = document.querySelector('#job-estimate');
     const bar = panel.querySelector('progress');
+    const background = document.querySelector('#background-job');
     const labels = {
         queued: 'Queued',
         downloading: 'Downloading',
@@ -356,6 +357,10 @@
         const stats = [];
         if (event.total) stats.push('Image ' + event.item + ' of ' + event.total);
         if (event.percent != null) stats.push(event.percent + '%');
+        if (event.speed) {
+            const mib = event.speed / 1048576;
+            stats.push(mib >= 1 ? mib.toFixed(1) + ' MiB/s' : Math.ceil(event.speed / 1024) + ' KiB/s');
+        }
         if (event.eta > 0) {
             const minutes = Math.floor(event.eta / 60);
             const seconds = event.eta % 60;
@@ -402,10 +407,28 @@
         try {
             const url = new URL(form.action);
             url.search = new URLSearchParams(fields);
-            await runJob(url, {}, show);
-        } catch {
-            show({ stage: 'failed', message: 'Connection lost. Retry to rejoin the download or open the saved file.' });
+            const controller = new AbortController();
+            if (background) background.onclick = () => controller.abort();
+            await runJob(url, {signal:controller.signal}, event => {
+                // Only detach once the server has acknowledged the job.
+                const finished = show(event);
+                if (background) background.hidden = finished;
+                return finished;
+            });
+        } catch (error) {
+            if (error.name === 'AbortError') {
+                stage.textContent = 'Running in background';
+                estimate.textContent = '';
+                bar.hidden = true;
+                input.value = '';
+            } else {
+                show({ stage: 'failed', message: 'Connection lost. Retry to rejoin the download or open the saved file.' });
+            }
         } finally {
+            if (background) {
+                background.hidden = true;
+                background.onclick = null;
+            }
             button.disabled = false;
             format.disabled = false;
             updatePreset();

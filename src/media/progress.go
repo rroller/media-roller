@@ -2,11 +2,11 @@ package media
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -19,11 +19,17 @@ type progressEvent struct {
 	Stage   string `json:"stage"`
 	Percent *int   `json:"percent,omitempty"`
 	ETA     *int   `json:"eta,omitempty"`
+	Speed   int64  `json:"speed,omitempty"`
 	HTML    string `json:"html,omitempty"`
 	Message string `json:"message,omitempty"`
 }
 
 type downloadJob struct {
+	entry queueEntry
+	// Changes to cancel and stopping are serialized with queue actions.
+	cancel       context.CancelFunc
+	stopping     bool
+	cached       bool
 	galleryReady bool
 	progress     atomic.Pointer[progressEvent]
 	done         chan struct{}
@@ -34,24 +40,28 @@ type downloadJob struct {
 	err     error
 }
 
-var downloads sync.Map // download ID -> *downloadJob
-
 func startDownload(req downloadRequest) *downloadJob {
-	job := &downloadJob{done: make(chan struct{})}
-	job.update("queued")
-	if active, loaded := downloads.LoadOrStore(req.id, job); loaded {
-		return active.(*downloadJob)
+	queue.Lock()
+	if active := queue.active[req.id]; active != nil {
+		queue.Unlock()
+		return active
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	job := &downloadJob{done: make(chan struct{}), entry: newQueueEntry(req), cancel: cancel}
+	job.update("queued")
+	queue.active[req.id] = job
+	queue.Unlock()
 	release := holdDownload(req.id)
 	releaseInput := func() {}
 	if req.saved != nil {
 		releaseInput = holdDownload(req.saved.file.Id)
 	}
 	go func() {
+		defer cancel()
 		defer release()
 		defer releaseInput()
-		job.files, job.message, job.err = job.loadOrDownload(req)
-		downloads.Delete(req.id)
+		job.files, job.message, job.err = job.loadOrDownload(ctx, req)
+		job.finish(req)
 		close(job.done)
 	}()
 	return job
@@ -63,7 +73,7 @@ func (job *downloadJob) update(stage string) {
 
 var progressArgs = []string{
 	"--newline", "--progress",
-	"--progress-template", "download:mr-download %(progress._percent)s %(progress.eta)s",
+	"--progress-template", "download:mr-download %(progress._percent)s %(progress.eta)s %(progress.speed)s",
 	"--progress-template", "postprocess:mr-process %(progress.postprocessor)s %(progress.status)s",
 }
 
@@ -88,12 +98,12 @@ func (p *progressWriter) Write(data []byte) (int, error) {
 
 func (p *progressWriter) parse(line string) {
 	fields := strings.Fields(line)
-	if len(fields) != 3 {
+	if len(fields) < 3 || len(fields) > 4 {
 		return
 	}
 	switch fields[0] {
 	case "mr-process":
-		if fields[2] == "started" {
+		if len(fields) == 3 && fields[2] == "started" {
 			switch fields[1] {
 			case "Merger", "VideoConvertor", "VideoRemuxer", "ExtractAudio", "FixupM4a", "FixupM3u8":
 				p.job.update("converting")
@@ -107,6 +117,11 @@ func (p *progressWriter) parse(line string) {
 		}
 		if n, err := strconv.Atoi(fields[2]); err == nil && n >= 0 {
 			event.ETA = &n
+		}
+		if len(fields) == 4 {
+			if n, err := strconv.ParseFloat(fields[3], 64); err == nil && n > 0 && n < 1<<63 {
+				event.Speed = int64(n)
+			}
 		}
 		p.job.progress.Store(event)
 	}

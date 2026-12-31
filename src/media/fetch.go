@@ -38,7 +38,7 @@ var idCharSet = regexp.MustCompile(`^[a-zA-Z0-9]+$`).MatchString
 
 func Index(w http.ResponseWriter, r *http.Request) {
 	params := r.URL.Query()
-	data := map[string]any{"ytDlpVersion": cachedYtDlpVersion.Load()}
+	data := map[string]any{"queueEnabled": isMediaListEnabled(), "ytDlpVersion": cachedYtDlpVersion.Load()}
 	partial := params.Get("library") == "1"
 	if !partial {
 		// Send the download form before touching a potentially sleeping disk.
@@ -113,6 +113,7 @@ func renderDownload(w http.ResponseWriter, r *http.Request, req downloadRequest)
 	}
 	media, ytdlpErrorMessage, err := getMediaResults(req)
 	data := map[string]any{
+		"queueEnabled": isMediaListEnabled(),
 		"url":          req.mediaURL,
 		"preset":       req.preset,
 		"clipStart":    req.clipStart,
@@ -171,7 +172,7 @@ func getMediaResults(req downloadRequest) ([]Media, string, error) {
 	return job.files, job.message, job.err
 }
 
-func (job *downloadJob) loadOrDownload(req downloadRequest) ([]Media, string, error) {
+func (job *downloadJob) loadOrDownload(parent context.Context, req downloadRequest) ([]Media, string, error) {
 	if !isValidId(req.id) {
 		return nil, "Invalid download ID", errors.New("invalid download ID")
 	}
@@ -180,12 +181,13 @@ func (job *downloadJob) loadOrDownload(req downloadRequest) ([]Media, string, er
 		return nil, "Unable to read the download directory.", err
 	}
 	if len(medias) != 0 {
+		job.cached = true
 		return medias, "", nil
 	}
 
 	// One deadline per shared job. A single caller disconnecting must not
 	// cancel work another caller is waiting for.
-	ctx, cancel := context.WithTimeout(context.Background(), limits.timeout)
+	ctx, cancel := context.WithTimeout(parent, limits.timeout)
 	defer cancel()
 	if err := limits.slots.Acquire(ctx, 1); err != nil {
 		return nil, "Timed out waiting for a download slot. Try again later.", err
@@ -215,6 +217,10 @@ func (job *downloadJob) loadOrDownload(req downloadRequest) ([]Media, string, er
 		job.update("downloading")
 		message, err = job.downloadMedia(ctx, req, stage)
 	}
+	// Once publishing starts, cancellation can no longer discard the staged files.
+	queue.Lock()
+	job.cancel = nil
+	queue.Unlock()
 	if ctx.Err() != nil {
 		return nil, "Download timed out. Try again or increase MR_DOWNLOAD_TIMEOUT on the server.", ctx.Err()
 	}

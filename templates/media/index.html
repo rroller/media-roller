@@ -18,7 +18,7 @@
         <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="currentColor"/><path d="M10 12v11l8-5.5zm10 0v11l8-5.5z" fill="#fff"/></svg>
         Media Roller
     </a>
-    <a class="about" href="/about">About</a>
+    <nav>{{if .queueEnabled}}<a class="about" href="/queue">Queue</a>{{end}}<a class="about" href="/about">About</a></nav>
 </header>
 <main>
     <section class="composer" aria-labelledby="start">
@@ -42,6 +42,10 @@
         <div id="job-progress" hidden>
             <div class="job-summary"><span role="status" id="job-stage"></span><span id="job-estimate"></span></div>
             <progress aria-label="Download progress" max="100"></progress>
+            {{if .queueEnabled}}<div class="job-tools">
+                <button type="button" hidden id="background-job">Run in background</button>
+                <a href="/queue">View queue</a>
+            </div>{{end}}
         </div>
     </section>
 {{end}}{{block "body" .}}

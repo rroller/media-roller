@@ -158,9 +158,22 @@ when the download drive does not support hard links.
 
 The web form shows when a request is queued, downloading, converting or
 complete. The Download button stays disabled while the request is active.
-When yt-dlp reports a percentage or estimated time remaining, the numbers
+When yt-dlp reports a percentage, speed or estimated time remaining, the numbers
 describe the current transfer. They can restart for separate video and
 audio tracks. Images and transfers without a known size show an activity bar.
+
+Choose **Run in background** to free the form for another link. Open
+**Queue** at `/queue` to track jobs, cancel an active or waiting job, retry
+a failed or canceled job, or download a completed result. Only the queue
+page polls while visible. The queue includes API requests and conversions.
+Cached downloads skip the queue.
+
+Anyone with access can manage these shared jobs. Canceling stops the job
+for all callers. Set `MR_MEDIA_LIST_ENABLED=false` to hide the library and
+disable the queue page and controls. The queue shows the source host and
+preset. Retry keeps the original request (including any proxy override)
+in server memory only. History expires after 30 minutes, after 20 newer
+jobs finish, or on restart, whichever comes first.
 
 If the connection drops, resubmit the same link to rejoin the running job
 or open its cached result. Browsers without streaming support use the regular

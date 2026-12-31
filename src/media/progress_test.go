@@ -64,7 +64,10 @@ printf 'video' > "$dir/movie.mp4"
 	if job != same || !strings.Contains(w.Body.String(), `"stage":"queued"`) || job.err != nil {
 		t.Fatalf("lost shared job: %s %v", w.Body.String(), job.err)
 	}
-	if _, ok := downloads.Load(req.id); ok {
+	queue.Lock()
+	_, ok := queue.active[req.id]
+	queue.Unlock()
+	if ok {
 		t.Fatal("completed job retained")
 	}
 	w = httptest.NewRecorder()
