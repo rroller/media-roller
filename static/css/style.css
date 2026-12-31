@@ -344,7 +344,7 @@ body { background-color: #43464a; }
 }
 .media-card { container-type: inline-size; }
 #trim-video { width: 100%; max-height: 28vh; background: black; border-radius: .35rem; }
-#trim-tools { display: flex; gap: .25rem; }
+#trim-tools:not([hidden]) { display: flex; gap: .25rem; }
 #trim-tools button { flex: 1; min-height: 42px; border-radius: .35rem; padding: .25rem; background: #495057; font-size: .875rem; }
 #trim-tools button:hover { background: #5a6268; }
 #trim-tools button:disabled { cursor: default; }
