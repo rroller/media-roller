@@ -4,17 +4,11 @@
     <meta charset="utf-8">
     <title>Download queue · Media Roller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="/static/css/style.css?v=queue">
+    <link rel="stylesheet" href="/static/css/style.css?v=4">
     <script defer src="/static/queue.js"></script>
 </head>
 <body class="home queue">
-<header class="masthead">
-    <a class="brand" href="/">
-        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="currentColor"/><path d="M10 12v11l8-5.5zm10 0v11l8-5.5z" fill="#fff"/></svg>
-        Media Roller
-    </a>
-    <a class="about" href="/">Downloads</a>
-</header>
+{{template "masthead.html" "queue"}}
 <main>
     <h1>Download queue</h1>
     <p>Shared across devices. Canceling stops the job for everyone.</p>

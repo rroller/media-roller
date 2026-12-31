@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <title>Media Roller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="/static/css/style.css?v=3">
+    <link rel="stylesheet" href="/static/css/style.css?v=4">
     <script defer src="/static/progress.js?v=3"></script>
 </head>
 <body class="home">
@@ -13,13 +13,7 @@
     <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7"/></symbol>
     <symbol id="link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 1 0 7 7l2-2"/></symbol>
 </svg>
-<header class="masthead">
-    <a class="brand" href="/">
-        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="currentColor"/><path d="M10 12v11l8-5.5zm10 0v11l8-5.5z" fill="#fff"/></svg>
-        Media Roller
-    </a>
-    <nav>{{if .queueEnabled}}<a class="about" href="/queue">Queue</a>{{end}}<a class="about" href="/about">About</a></nav>
-</header>
+{{template "masthead.html" "index"}}
 <main>
     <section class="composer" aria-labelledby="start">
         <h1 id="start">Download media</h1>
@@ -42,7 +36,7 @@
         <div id="job-progress" hidden>
             <div class="job-summary"><span role="status" id="job-stage"></span><span id="job-estimate"></span></div>
             <progress aria-label="Download progress" max="100"></progress>
-            {{if .queueEnabled}}<div class="job-tools">
+            {{if queueEnabled}}<div class="job-tools">
                 <button type="button" hidden id="background-job">Run in background</button>
                 <a href="/queue">View queue</a>
             </div>{{end}}
