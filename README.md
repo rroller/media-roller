@@ -71,6 +71,14 @@ atomically activates the verified Python archive. The current version keeps
 working during a check and after a failed update. The bundled release stays
 intact and is used again on startup until an update succeeds.
 
+Open **About** to see the latest check result, last installed update and
+next scheduled check in UTC. These times reset when Media Roller starts.
+**Check and update now** installs a newer nightly through the same updater
+without changing the 12-hour schedule. A check that finds no new version
+leaves the last update time intact. Anyone who can access the app can
+trigger a check. Setting `MR_YTDLP_AUTO_UPDATE=false` disables both the
+schedule and the button.
+
 Nightlies are signed upstream but have not gone through this project's image
 tests. To use only the image release, set `MR_YTDLP_AUTO_UPDATE=false` and
 recreate the container. Outside Docker, Media Roller continues to invoke the

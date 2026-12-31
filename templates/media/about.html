@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+    {{if .updates.Checking}}<meta http-equiv="refresh" content="5">{{end}}
     <title>about - media-roller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
     <link rel="stylesheet" type="text/css" href="/static/css//bootstrap.min.css">
@@ -22,7 +23,23 @@
                 </tr>
                 <tr>
                     <td><a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a></td>
-                    <td>{{ $.ytDlpVersion }}</td>
+                    <td>{{.ytDlpVersion}}</td>
+                </tr>
+                <tr>
+                    <td style="vertical-align: top">Nightly</td>
+                    <td class="pb-3">
+                        {{if .updatesEnabled}}
+                        {{with .updates}}
+                        <div role="status">{{if .Checking}}Checking for updates…{{else if .Result}}{{.Result}}{{else}}Waiting for first check{{end}}</div>
+                        <div class="small mt-1">Last check · {{if .LastCheck.IsZero}}None yet{{else}}{{.LastCheck.Format "Jan 2, 15:04 UTC"}}{{end}}</div>
+                        <div class="small">Last update · {{if .LastUpdate.IsZero}}None since startup{{else}}{{.LastUpdate.Format "Jan 2, 15:04 UTC"}}{{end}}</div>
+                        <div class="small">Next check · {{if .NextCheck.IsZero}}Starting…{{else}}{{.NextCheck.Format "Jan 2, 15:04 UTC"}}{{end}}</div>
+                        <form action="/about/update" method="POST" class="mt-2" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Checking…'">
+                            <button class="btn btn-primary btn-sm" type="submit" {{if .Checking}}disabled{{end}}>Check and update now</button>
+                        </form>
+                        {{end}}
+                        {{else}}Disabled by server{{end}}
+                    </td>
                 </tr>
                 <tr>
                     <td><a href="https://go.dev/doc/install">Golang</a></td>

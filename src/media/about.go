@@ -18,6 +18,7 @@ var aboutIndexTmpl = template.Must(template.ParseFS(templates.Files, "media/abou
 var newlineRegex = regexp.MustCompile("\r?\n")
 
 func AboutIndex(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	pythonVersion := utils.RunCommand("python3", "--version")
 	if pythonVersion == "" {
 		pythonVersion = utils.RunCommand("python", "--version")
@@ -26,6 +27,8 @@ func AboutIndex(w http.ResponseWriter, _ *http.Request) {
 	gi, _ := goInfo.GetInfo()
 
 	data := map[string]any{
+		"updatesEnabled": updatesEnabled(),
+		"updates":        currentUpdateStatus(),
 		"ytDlpVersion":   cachedYtDlpVersion.Load(),
 		"goVersion":      strings.TrimPrefix(runtime.Version(), "go"),
 		"pythonVersion":  strings.TrimPrefix(pythonVersion, "Python "),
