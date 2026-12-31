@@ -39,7 +39,11 @@
             else image.src = image.dataset.poster;
         }
         if (window.HTMLDialogElement) {
-            for (const trigger of results.querySelectorAll('.convert-open')) trigger.hidden = false;
+            for (const trigger of results.querySelectorAll('.convert-open')) {
+                trigger.hidden = false;
+                const actions = trigger.closest('.actions');
+                actions.querySelector('.trim-open').hidden = !actions.querySelector('template').content.querySelector('[data-audio="false"]');
+            }
         }
         for (const date of results.querySelectorAll('time[datetime]')) {
             date.textContent = new Date(date.dateTime).toLocaleString(undefined, {dateStyle:'medium', timeStyle:'short'});
@@ -160,7 +164,86 @@
     const output = convert.elements.preset;
     const status = dialog.querySelector('#convert-status');
     const submit = dialog.querySelector('button[type=submit]');
-    const cancel = dialog.querySelector('button[type=button]');
+    const cancel = dialog.querySelector('.convert-actions button[type=button]');
+    const timing = convert.querySelector('.clip-fields');
+    const [start, end] = timing.querySelectorAll('input');
+    const player = convert.querySelector('#trim-player');
+    const video = document.createElement('video');
+    video.id = 'trim-video';
+    video.setAttribute('aria-label', 'Video to trim');
+    video.controls = video.playsInline = true;
+    video.preload = 'metadata';
+    const tools = convert.querySelector('#trim-tools');
+    const preview = tools.querySelector('#preview-clip');
+    let previewing = false;
+
+    function validateTrim() {
+        const invalid = output.value === 'trim' && end.valueAsNumber <= start.valueAsNumber;
+        end.setCustomValidity(invalid ? 'End must be after start.' : '');
+    }
+    timing.addEventListener('input', validateTrim);
+    function resetPlayer() {
+        previewing = false;
+        video.pause();
+        video.remove();
+        video.removeAttribute('src');
+        video.load();
+    }
+    dialog.addEventListener('close', () => {
+        video.pause();
+        if (!submit.disabled) resetPlayer();
+    });
+    video.addEventListener('loadedmetadata', () => {
+        if (!Number.isFinite(video.duration) || output.value !== 'trim') return;
+        const length = Number(video.duration.toFixed(3));
+        start.max = end.max = length;
+        if (!end.value) end.value = length;
+        for (const button of tools.querySelectorAll('button')) button.disabled = false;
+    });
+    video.addEventListener('error', () => {
+        if (!video.hasAttribute('src')) return;
+        player.hidden = tools.hidden = true;
+        dialog.querySelector('#convert-hint').textContent = 'Preview unavailable. Enter the start and end in seconds.';
+    });
+    tools.addEventListener('click', event => {
+        const mark = event.target.dataset.mark;
+        if (!mark) return;
+        const input = mark === 'start' ? start : end;
+        input.value = Number(video.currentTime.toFixed(3));
+        validateTrim();
+    });
+    preview.addEventListener('click', () => {
+        if (!convert.reportValidity()) return;
+        video.currentTime = start.valueAsNumber;
+        previewing = true;
+        video.play().catch(() => { previewing = false; });
+    });
+    video.addEventListener('timeupdate', () => {
+        if (previewing && video.currentTime >= end.valueAsNumber) video.pause();
+    });
+    video.addEventListener('pause', () => { previewing = false; });
+
+    function setTiming(trim) {
+        resetPlayer();
+        player.hidden = tools.hidden = !trim;
+        timing.hidden = !trim && output.value !== 'gif';
+        start.disabled = end.disabled = timing.hidden;
+        start.required = end.required = trim;
+        start.step = end.step = trim ? '0.001' : '1';
+        start.inputMode = end.inputMode = trim ? 'decimal' : 'numeric';
+        start.max = trim ? '' : '86400';
+        end.min = trim ? '0.001' : '1';
+        end.max = trim ? '' : '15';
+        end.name = trim ? 'end' : 'duration';
+        end.closest('label').querySelector('span').textContent = trim ? 'End (seconds)' : 'Duration (1–15 s)';
+        start.value = 0;
+        end.value = trim ? '' : 5;
+        validateTrim();
+        if (!trim) return;
+        for (const button of tools.querySelectorAll('button')) button.disabled = true;
+        player.append(video);
+        video.src = '/download?' + new URLSearchParams({id: convert.elements.namedItem('id').value, item: item.value, inline: 1});
+    }
 
     function updateConversion() {
         const audio = item.selectedOptions[0].dataset.audio === 'true';
@@ -168,16 +251,17 @@
             option.disabled = audio && option.value !== 'mp3';
         }
         if (audio) output.value = 'mp3';
-        const timing = convert.querySelector('.clip-fields');
-        timing.hidden = output.value !== 'gif';
-        for (const input of timing.querySelectorAll('input')) input.disabled = timing.hidden;
+        const trim = output.value === 'trim';
+        setTiming(trim);
+        dialog.querySelector('h2').textContent = trim ? 'Trim video' : 'Convert a copy';
+        submit.textContent = trim ? 'Save clip' : 'Convert';
         dialog.querySelector('#convert-hint').textContent = output.selectedOptions[0].dataset.hint;
         status.dataset.stage = '';
         status.textContent = 'The original stays in your library.';
     }
 
     results.addEventListener('click', event => {
-        const trigger = event.target.closest('.convert-open');
+        const trigger = event.target.closest('.convert-open, .trim-open');
         if (!trigger) return;
         if (submit.disabled) {
             dialog.showModal();
@@ -189,7 +273,12 @@
         dialog.querySelector('.convert-title').textContent = card.querySelector('h3').textContent;
         item.replaceChildren(card.querySelector('.convert-items').content.cloneNode(true));
         item.closest('label').hidden = item.options.length < 2;
-        output.value = 'ios';
+        if (trigger.matches('.trim-open')) {
+            item.value = item.querySelector('[data-audio="false"]').value;
+            output.value = 'trim';
+        } else {
+            output.value = 'ios';
+        }
         updateConversion();
         dialog.showModal();
     });
@@ -219,8 +308,9 @@
         if (!streaming) return;
         event.preventDefault();
         if (submit.disabled) return;
+        video.pause();
         const body = new URLSearchParams(new FormData(convert));
-        const controls = convert.querySelectorAll('button[type=submit], select, input:not(:disabled)');
+        const controls = convert.querySelectorAll('button[type=submit], #trim-tools button:not(:disabled), select, input:not(:disabled)');
         for (const control of controls) control.disabled = true;
         cancel.textContent = 'Run in background';
         showConversion({stage:'queued'});

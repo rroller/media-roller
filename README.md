@@ -117,6 +117,17 @@ parameters except for YouTube's video ID. Links that require signed query
 parameters may no longer open directly. Anyone with access to the library
 can see the displayed titles and links.
 
+## Trim a saved video
+
+Choose **Trim** on a video. Scrub to a frame and use **Set start** or
+**Set end**, or enter both times in seconds with up to three decimal
+places. **Preview** plays your selection. If the browser cannot play the
+source, you can still enter the times manually.
+
+**Save clip** creates a separate H.264 MP4 with AAC audio when available.
+The original stays in the library. FFmpeg re-encodes the selection so cuts
+can start between keyframes. Repeating the same selection reuses the clip.
+
 ## Convert a saved download
 
 Select **Convert** on a video card, choose a format, and press **Convert**.
@@ -348,6 +359,10 @@ Send a form-encoded `POST` to `/media/convert` with the saved download
 `mp3`, `gif` or `data-saver`. GIFs also accept `start` and `duration`.
 The ID comes from the card's download link. The response is a result page,
 or a progress stream when the request accepts `application/x-ndjson`.
+
+For a saved video, use `preset=trim` with `start` and `end` in seconds.
+For example, `id=YOUR_ID&preset=trim&start=1.25&end=3.75` saves 2.5 seconds.
+The end must be after the start and within the source video.
 
 ## Images and animated GIFs
 

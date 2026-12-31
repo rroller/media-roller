@@ -18,6 +18,7 @@ type savedInput struct {
 	file  Media
 	info  os.FileInfo
 	title string
+	trim  videoTrim
 }
 
 func (m Media) Convertible() bool {
@@ -57,7 +58,7 @@ func ConvertMedia(w http.ResponseWriter, r *http.Request) {
 func savedRequest(form url.Values) (downloadRequest, error) {
 	for key, values := range form {
 		switch key {
-		case "id", "item", "preset", "start", "duration":
+		case "id", "item", "preset", "start", "duration", "end":
 		default:
 			return downloadRequest{}, errors.New("unsupported conversion option")
 		}
@@ -71,9 +72,19 @@ func savedRequest(form url.Values) (downloadRequest, error) {
 		return downloadRequest{}, errors.New("invalid saved download or item")
 	}
 	req := downloadRequest{preset: form.Get("preset")}
-	label := map[string]string{"ios": "iPhone", "messaging": "Messaging", "mp3": "MP3", "gif": "GIF", "data-saver": "Data saver"}[req.preset]
+	label := map[string]string{"trim": "Trim", "ios": "iPhone", "messaging": "Messaging", "mp3": "MP3", "gif": "GIF", "data-saver": "Data saver"}[req.preset]
 	if label == "" {
 		return downloadRequest{}, errors.New("choose a conversion preset")
+	}
+	var trim videoTrim
+	if req.preset == "trim" {
+		trim, err = parseTrim(form)
+		if err != nil {
+			return downloadRequest{}, err
+		}
+		label = fmt.Sprintf("Clip %s–%ss", trimSeconds(trim.start), trimSeconds(trim.end))
+	} else if form.Has("end") {
+		return downloadRequest{}, errors.New("end is only valid when trimming a video")
 	}
 	if req.preset == "gif" {
 		if err := req.parseClip(form); err != nil {
@@ -100,8 +111,11 @@ func savedRequest(form url.Values) (downloadRequest, error) {
 	}
 	card := cardForDownload([]Media{file})
 	req.mediaURL = card.Source
-	req.saved = &savedInput{file: file, info: info, title: label + " · " + card.Title}
+	req.saved = &savedInput{file: file, info: info, trim: trim, title: label + " · " + card.Title}
 	key := fmt.Sprintf("saved:%s:%q:%d:%d:%s:%d:%d", id, file.Name, info.Size(), info.ModTime().UnixNano(), req.preset, req.clipStart, req.clipDuration)
+	if req.preset == "trim" {
+		key += fmt.Sprintf(":%d:%d", trim.start, trim.end)
+	}
 	req.id = GetMD5Hash(key, nil)
 	return req, nil
 }
@@ -144,6 +158,9 @@ func (job *downloadJob) convertSaved(ctx context.Context, req downloadRequest, d
 	input, err := req.saved.stage(dir)
 	if err != nil {
 		return "Could not read the saved file. Refresh and try again.", err
+	}
+	if req.preset == "trim" {
+		return req.saved.trim.save(ctx, input)
 	}
 	if req.preset != "mp3" {
 		return job.applyVideoPreset(ctx, req, dir)

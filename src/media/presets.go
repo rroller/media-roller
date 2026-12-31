@@ -29,6 +29,14 @@ func (req downloadRequest) imagePresetMessage() string {
 // Reserve 10% for container overhead and encoder variation, plus stereo AAC.
 // The size check after encoding is authoritative. Never truncate a video to fit.
 func messageRate(ctx context.Context, input string) (int, error) {
+	seconds, err := mediaDuration(ctx, input)
+	if err != nil {
+		return 0, err
+	}
+	return int(min(8000, messageLimit*8*0.9/seconds/1000-96)), nil
+}
+
+func mediaDuration(ctx context.Context, input string) (float64, error) {
 	data, err := mediaCommand(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe",
 		"-show_entries", "format=duration", "-of", "csv=p=0", input).Output()
 	if err != nil {
@@ -38,7 +46,7 @@ func messageRate(ctx context.Context, input string) (int, error) {
 	if err != nil || seconds <= 0 || math.IsNaN(seconds) || math.IsInf(seconds, 1) {
 		return 0, errors.New("unknown media duration")
 	}
-	return int(min(8000, messageLimit*8*0.9/seconds/1000-96)), nil
+	return seconds, nil
 }
 
 const gifFilter = "fps=12,scale='min(480,iw)':'min(480,ih)':force_original_aspect_ratio=decrease:flags=lanczos," +
