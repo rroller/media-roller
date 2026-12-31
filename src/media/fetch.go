@@ -6,7 +6,6 @@ import (
 	"crypto/md5"
 	"errors"
 	"fmt"
-	"html/template"
 	"net/http"
 	"net/url"
 	"os"
@@ -15,8 +14,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
-	"media-roller/templates"
 
 	"github.com/rs/zerolog/log"
 )
@@ -30,7 +27,7 @@ type Media struct {
 
 const noAudio = "This link has no audio. Choose Auto to download images."
 
-var fetchIndexTmpl = template.Must(template.New("index.html").ParseFS(templates.Files, "media/index.html"))
+var fetchIndexTmpl = pageTemplate("index.html", nil)
 
 // Where the media files are saved. Always has a trailing slash
 var downloadDir = getDownloadDir()
@@ -38,7 +35,7 @@ var idCharSet = regexp.MustCompile(`^[a-zA-Z0-9]+$`).MatchString
 
 func Index(w http.ResponseWriter, r *http.Request) {
 	params := r.URL.Query()
-	data := map[string]any{"queueEnabled": isMediaListEnabled(), "ytDlpVersion": cachedYtDlpVersion.Load()}
+	data := map[string]any{"ytDlpVersion": cachedYtDlpVersion.Load()}
 	partial := params.Get("library") == "1"
 	if !partial {
 		// Send the download form before touching a potentially sleeping disk.
@@ -113,7 +110,6 @@ func renderDownload(w http.ResponseWriter, r *http.Request, req downloadRequest)
 	}
 	media, ytdlpErrorMessage, err := getMediaResults(req)
 	data := map[string]any{
-		"queueEnabled": isMediaListEnabled(),
 		"url":          req.mediaURL,
 		"preset":       req.preset,
 		"clipStart":    req.clipStart,

@@ -10,8 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"media-roller/templates"
-
 	"github.com/dustin/go-humanize"
 )
 
@@ -120,10 +118,10 @@ func queueSnapshot() []queueEntry {
 	return rows
 }
 
-var queueTmpl = template.Must(template.New("queue.html").Funcs(template.FuncMap{
+var queueTmpl = pageTemplate("queue.html", template.FuncMap{
 	"rate":      func(n int64) string { return humanize.IBytes(uint64(n)) + "/s" },
 	"remaining": func(n int) string { return (time.Duration(n) * time.Second).String() },
-}).ParseFS(templates.Files, "media/queue.html"))
+})
 
 func QueueIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")

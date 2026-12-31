@@ -1,0 +1,10 @@
+<header class="masthead">
+    <a class="brand" href="/">
+        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="currentColor"/><path d="M10 12v11l8-5.5zm10 0v11l8-5.5z" fill="#fff"/></svg>
+        Media Roller
+    </a>
+    <nav aria-label="Main">
+        {{if eq . "queue"}}<a href="/">Downloads</a>{{else if queueEnabled}}<a href="/queue">Queue</a>{{end}}
+        <a href="/about"{{if eq . "about"}} aria-current="page"{{end}}>About</a>
+    </nav>
+</header>

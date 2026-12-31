@@ -1,5 +1,4 @@
 body { background-color: #43464a; }
-.container { min-height: 100vh; }
 
 .home {
     color-scheme: dark;
@@ -48,10 +47,35 @@ body { background-color: #43464a; }
     gap: .6rem;
 }
 .masthead, .actions, .library-heading { justify-content: space-between; }
-.masthead { padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.masthead { flex-wrap: wrap; padding: 1rem 0; border-bottom: 1px solid var(--line); }
 .brand { font-size: 1.25rem; font-weight: 700; letter-spacing: -.045em; }
 .brand svg { color: var(--primary); }
-.home .about { color: var(--muted); font-size: .9rem; }
+.masthead nav { display: flex; gap: 1rem; }
+.masthead nav a { color: var(--muted); font-size: .9rem; }
+.masthead nav a[aria-current] { color: var(--accent); font-weight: 600; }
+
+.about-page { padding: 1.25rem 0; }
+.about-page table { margin-top: .75rem; width: 100%; border-collapse: collapse; table-layout: fixed; }
+.about-page td { padding: .25rem 0; vertical-align: top; overflow-wrap: anywhere; }
+.about-page td:first-child { width: 6rem; color: var(--muted); }
+.about-page a { color: var(--accent); }
+.about-page a:hover { text-decoration: underline; }
+.about-page .small { font-size: .875rem; color: var(--muted); }
+.about-page button {
+    margin: .5rem 0;
+    padding: .6rem .75rem;
+    font-size: .9rem;
+    border-radius: .35rem;
+    background: var(--primary);
+    color: #fff;
+}
+
+@media (max-width: 360px) {
+    .masthead .brand { font-size: 1.05rem; gap: .35rem; }
+    .masthead nav { gap: .65rem; }
+    .about-page td:first-child { width: 5.5rem; }
+}
+
 .composer { margin: clamp(1rem, 3vw, 2rem) 0; }
 #download-form {
     display: grid;
@@ -172,8 +196,7 @@ body { background-color: #43464a; }
     .library-heading { flex-wrap: wrap; }
 }
 
-.masthead nav, .job-tools { display: flex; gap: 1rem; }
-.job-tools { justify-content: space-between; }
+.job-tools { display: flex; gap: 1rem; justify-content: space-between; }
 .home .job-tools a, .home .job-tools button, .home.queue main a { color: var(--accent); font-weight: 600; }
 .home .job-tools button, .job-tools a { background: transparent; padding: .6rem 0; }
 .home.queue { max-width: 760px; }

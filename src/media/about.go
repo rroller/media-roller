@@ -1,9 +1,7 @@
 package media
 
 import (
-	"html/template"
 	"media-roller/src/utils"
-	"media-roller/templates"
 	"net/http"
 	"regexp"
 	"runtime"
@@ -13,7 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-var aboutIndexTmpl = template.Must(template.ParseFS(templates.Files, "media/about.html"))
+var aboutIndexTmpl = pageTemplate("about.html", nil)
 
 var newlineRegex = regexp.MustCompile("\r?\n")
 
