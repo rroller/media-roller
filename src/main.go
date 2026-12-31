@@ -27,6 +27,7 @@ func main() {
 		router.Post("/media/delete", media.DeleteMedia)
 		router.With(http.NewCrossOriginProtection().Handler).Post("/media/convert", media.ConvertMedia)
 		router.Get("/about", media.AboutIndex)
+		router.With(http.NewCrossOriginProtection().Handler).Post("/about/update", media.CheckNightly)
 	})
 	fileServer(router, "/static", "static/")
 
