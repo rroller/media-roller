@@ -10,6 +10,12 @@ day=$(date -u -d "@$(git show -s --format=%ct HEAD)" +%Y.%m.%d)
 short=${sha:0:7}
 tag="v$day-$short"
 
+# The image and GitHub release must use the same commit date, even across midnight.
+if [[ ${1:-} == --print-tag ]]; then
+  echo "$tag"
+  exit 0
+fi
+
 # A rerun must never replace an existing release or promote an older commit.
 if gh release view "$tag" >/dev/null 2>&1; then
   echo "Already published $tag"

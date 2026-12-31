@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-go run ./src
+go run -ldflags "$(sh scripts/build-flags.sh)" ./src

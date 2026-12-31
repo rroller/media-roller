@@ -1,9 +1,7 @@
 package media
 
 import (
-	"media-roller/src/utils"
 	"net/http"
-	"regexp"
 	"runtime"
 	"strings"
 
@@ -13,26 +11,19 @@ import (
 
 var aboutIndexTmpl = pageTemplate("about.html", nil)
 
-var newlineRegex = regexp.MustCompile("\r?\n")
-
 func AboutIndex(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	pythonVersion := utils.RunCommand("python3", "--version")
-	if pythonVersion == "" {
-		pythonVersion = utils.RunCommand("python", "--version")
-	}
-
 	gi, _ := goInfo.GetInfo()
 
 	data := map[string]any{
 		"updatesEnabled": updatesEnabled(),
 		"updates":        currentUpdateStatus(),
-		"ytDlpVersion":   cachedYtDlpVersion.Load(),
+		"tools":          currentDependencies(),
+		"version":        buildVersion,
+		"commit":         buildCommit,
+		"built":          buildTime(buildDate),
+		"alpine":         alpineVersion(),
 		"goVersion":      strings.TrimPrefix(runtime.Version(), "go"),
-		"pythonVersion":  strings.TrimPrefix(pythonVersion, "Python "),
-		"ffmpegVersion":  newlineRegex.Split(utils.RunCommand("ffmpeg", "-version"), -1),
-		"ffprobeVersion": newlineRegex.Split(utils.RunCommand("ffprobe", "-version"), -1),
-		"deno":           strings.TrimPrefix(utils.RunCommand("deno", "--version"), "go version "),
 		"os":             gi.OS,
 		"kernel":         gi.Kernel,
 		"core":           gi.Core,

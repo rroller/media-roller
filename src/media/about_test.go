@@ -50,3 +50,25 @@ func TestPageNavigation(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildDetails(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	oldVersion, oldCommit, oldDate := buildVersion, buildCommit, buildDate
+	t.Cleanup(func() { buildVersion, buildCommit, buildDate = oldVersion, oldCommit, oldDate })
+	buildVersion = "v2026.12.31-1234567"
+	buildCommit = "1234567890abcdef1234567890abcdef12345678"
+	buildDate = "2027-01-01T01:02:03+03:00"
+	w := httptest.NewRecorder()
+	AboutIndex(w, httptest.NewRequest("GET", "/about", nil))
+	for _, want := range []string{buildVersion, "/commit/" + buildCommit, ">1234567</a>", "Dec 31, 2026 · 22:02 UTC"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	buildCommit, buildDate = "", ""
+	w = httptest.NewRecorder()
+	AboutIndex(w, httptest.NewRequest("GET", "/about", nil))
+	if strings.Contains(w.Body.String(), "/commit/") || !strings.Contains(w.Body.String(), "Unknown") {
+		t.Fatal("expected fallback for unstamped builds")
+	}
+}

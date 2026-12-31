@@ -8,7 +8,11 @@ COPY go.mod go.mod
 COPY go.sum go.sum
 
 RUN go mod download
-RUN go build -x -o media-roller ./src
+COPY scripts/build-flags.sh scripts/
+ARG BUILD_VERSION
+ARG BUILD_COMMIT
+ARG BUILD_DATE
+RUN go build -ldflags "$(sh scripts/build-flags.sh) -X media-roller/src/media.containerBuild=true" -x -o media-roller ./src
 
 # yt-dlp needs python
 FROM python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b AS python-base
