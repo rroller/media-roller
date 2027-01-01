@@ -14,18 +14,32 @@ import (
 	"time"
 )
 
-// Only extract display metadata. The full yt-dlp result can include signed
+// The full yt-dlp result can include signed
 // URLs, authentication headers and cookies, and must never reach the browser.
 type sourceFormat struct {
-	Width  int     `json:"width"`
-	Height int     `json:"height"`
-	Bytes  float64 `json:"filesize"`
-	Approx float64 `json:"filesize_approx"`
-	Video  string  `json:"vcodec"`
-	DRM    bool    `json:"has_drm"`
+	Width    int               `json:"width"`
+	Height   int               `json:"height"`
+	Bytes    float64           `json:"filesize"`
+	Approx   float64           `json:"filesize_approx"`
+	Video    string            `json:"vcodec"`
+	DRM      drmFlag           `json:"has_drm"`
+	Audio    string            `json:"acodec"`
+	Ext      string            `json:"ext"`
+	Protocol string            `json:"protocol"`
+	URL      string            `json:"url"`
+	Headers  map[string]string `json:"http_headers"`
+}
+
+// yt-dlp also uses "maybe" for uncertain protection.
+type drmFlag bool
+
+func (d *drmFlag) UnmarshalJSON(data []byte) error {
+	*d = string(data) != "false" && string(data) != "null"
+	return nil
 }
 
 type sourceInfo struct {
+	Live bool `json:"is_live"`
 	sourceFormat
 	Title     string         `json:"title"`
 	Thumbnail string         `json:"thumbnail"`
@@ -52,7 +66,7 @@ func (f sourceFormat) size() int64 {
 }
 
 func (f sourceFormat) resolution() int {
-	if f.DRM || f.Video == "none" {
+	if bool(f.DRM) || f.Video == "none" {
 		return 0
 	}
 	if f.Width > 0 && f.Height > 0 {

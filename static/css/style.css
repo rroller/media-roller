@@ -383,3 +383,52 @@ body { background-color: #43464a; }
 #batch-result { color: var(--muted); margin-top: .35rem; }
 #batch-result a { color: var(--accent); font-weight: 600; }
 #batch-result[data-error] { color: #ffb3b3; }
+
+.composer-heading, .watch-bar { display: flex; align-items: center; justify-content: space-between; }
+#watch-link {
+    display: flex;
+    gap: .3rem;
+    align-items: center;
+    color: var(--accent);
+    background: transparent;
+    padding: .6rem 0 .6rem .6rem;
+    margin: -.4rem 0;
+    font-weight: 600;
+}
+#watch-link svg { width: 1rem; fill: currentColor; }
+.composer:has(textarea:enabled) #watch-link, #watch-link[hidden] { display: none; }
+#watch-dialog {
+    width: min(58rem, 96%);
+    padding: 0;
+    color: #f8f9fa;
+    background: #202428;
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+}
+#watch-dialog::backdrop { background: rgb(0 0 0 / 75%); }
+.watch-bar { padding: .25rem .8rem; gap: .4rem; }
+#watch-title { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watch-bar button { padding: 0 .25rem; color: var(--accent); background: transparent; font-weight: 600; min-height: 44px; }
+#watch-close { font-size: 1.65rem; color: white; min-width: 44px; margin-right: -.6rem; }
+#watch-stage { display: grid; place-items: center; background: black; min-height: 8rem; }
+#watch-stage video { display: block; width: 100%; height: min(65dvh, 52vw, 33rem); object-fit: contain; }
+#watch-stage video.portrait { height: 65dvh; }
+#watch-message { padding: 3rem 1.25rem; text-align: center; max-width: 32rem; }
+#watch-tools { padding-top: .7rem; justify-content: center; flex-wrap: wrap; }
+#watch-tools button, #watch-tools select {
+    color: white;
+    background: var(--panel);
+    color-scheme: dark;
+    border-radius: .4rem;
+    padding: 0 .45rem;
+    border: 0;
+}
+#watch-tools button { min-width: 3.5rem; font-size: .88rem; }
+#watch-speed { margin-left: auto; }
+.watch-bar:last-child { color: var(--muted); font-size: .85rem; flex-wrap: wrap; }
+.watch-bar span { margin-right: auto; }
+@media (max-width: 380px) {
+    #watch-tools { padding-inline: .35rem; gap: .25rem; }
+    #watch-tools select { padding-inline: .2rem; }
+    #watch-tools button { min-width: 3rem; }
+}
