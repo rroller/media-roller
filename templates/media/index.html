@@ -4,8 +4,9 @@
     <meta charset="utf-8">
     <title>Media Roller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="/static/css/style.css?v=4">
+    <link rel="stylesheet" href="/static/css/style.css?v=6">
     <script defer src="/static/progress.js?v=3"></script>
+    <script defer src="/static/preview.js"></script>
 </head>
 <body class="home">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -33,6 +34,16 @@
                 {{template "timing" .}}
             </div>
         </form>
+        <div class="link-actions">
+            <button type="button" id="preview-link" hidden aria-controls="link-preview" aria-expanded="false">Preview</button>
+        </div>
+        <div id="link-preview" hidden>
+            <img hidden alt="">
+            <div>
+                <strong></strong>
+                <div role="status"></div>
+            </div>
+        </div>
         <div id="job-progress" hidden>
             <div class="job-summary"><span role="status" id="job-stage"></span><span id="job-estimate"></span></div>
             <progress aria-label="Download progress" max="100"></progress>
