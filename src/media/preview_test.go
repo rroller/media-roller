@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -40,6 +41,9 @@ printf '\211PNG\r\n\032\n'
 	if !strings.Contains(string(args), "--skip-download") || !strings.HasSuffix(string(args), "--\nhttps://example.org/post\n") || strings.Contains(string(args), "--output") {
 		t.Fatal("unsafe preview arguments")
 	}
+	if strings.Contains(string(args), "--dump-json") || !strings.Contains(string(args), "--print\n"+linkMetadata+"\n") {
+		t.Fatal("expected a bounded field selection instead of the full metadata dump")
+	}
 	if files, err := os.ReadDir(downloadDir); err != nil || len(files) != 0 {
 		t.Fatal("preview wrote library files")
 	}
@@ -70,5 +74,33 @@ func TestPreviewRejectsBadInputAndOutput(t *testing.T) {
 	}
 	if _, err := readTool(t.Context(), 3, "curl"); err == nil {
 		t.Fatal("accepted oversized output")
+	}
+}
+
+// Exercise yt-dlp's template syntax offline with a caption catalog larger
+// than the lookup limit. No site or user cookies are needed.
+func TestLinkMetadataOmitsLargeCaptionCatalog(t *testing.T) {
+	if _, err := exec.LookPath("yt-dlp"); err != nil {
+		t.Skip("yt-dlp is not installed")
+	}
+	t.Chdir(t.TempDir())
+	const format = `{"format_id":"18","url":"https://example.org/clip.mp4","ext":"mp4","width":640,"height":360,"vcodec":"avc1","acodec":"mp4a","available_at":12345}`
+	input := `{"id":"clip","title":"Test clip","extractor":"generic","webpage_url":"https://example.org/clip","duration":60,"formats":[` + format + `],"automatic_captions":{"en":[{"url":"https://example.org/` + strings.Repeat("x", 8<<20) + `"}]}}`
+	if err := os.WriteFile("clip.info.json", []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	data, err := readTool(t.Context(), 8<<20, "yt-dlp", "--ignore-config", "--no-cache-dir", "--skip-download", "--print", linkMetadata, "--load-info-json", "clip.info.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var info sourceInfo
+	if err := json.Unmarshal(data, &info); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "automatic_captions") || info.Title != "Test clip" || info.Duration != 60 || info.Height != 360 {
+		t.Fatal("unexpected preview metadata")
+	}
+	if tracks := watchTracks(info); len(tracks) != 1 || tracks[0].Quality != 360 || tracks[0].source.ReadyAt != 12345 {
+		t.Fatal("missing playback metadata")
 	}
 }
