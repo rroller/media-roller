@@ -6,11 +6,27 @@
     const image = panel.querySelector('img');
     const title = panel.querySelector('strong');
     const status = panel.querySelector('[role=status]');
+    const quality = input.form.elements.namedItem('quality');
+    const defaults = [2160, 1440, 1080, 720, 480, 360];
+    function setQualities(sizes, selected = quality.value) {
+        const choices = [...sizes];
+        if (selected && !choices.includes(Number(selected))) {
+            if (sizes === defaults) choices.push(Number(selected));
+            else selected = String(choices.find(q => q <= Number(selected)) || choices.at(-1));
+        }
+        quality.replaceChildren(new Option('Best', ''));
+        for (const size of choices) {
+            quality.add(new Option(size === 2160 ? '4K' : size + 'p', String(size)));
+        }
+        quality.value = selected;
+    }
+    setQualities(defaults, quality.dataset.initial);
     let request;
     button.hidden = false;
 
     function reset() {
         request?.abort();
+        setQualities(defaults);
         panel.hidden = image.hidden = true;
         image.removeAttribute('src');
         title.textContent = status.textContent = '';
@@ -43,6 +59,7 @@
             const info = await response.json();
             if (signal.aborted || input.value !== url) return;
             title.textContent = info.title;
+            if (info.qualities?.length) setQualities(info.qualities);
             const parts = [];
             if (info.duration) parts.push(duration(info.duration));
             if (info.width && info.height) parts.push(info.width + ' × ' + info.height);

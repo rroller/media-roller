@@ -112,6 +112,19 @@ the site. The size can change after conversion. Preview uses one available
 download slot for up to 35 seconds. It does not run when the page loads or
 when you paste a URL. Download still works independently.
 
+## Video quality
+
+Choose **Best** for the usual preset behavior. Select a preferred resolution
+directly, or use Preview to narrow the menu to the sizes reported by the
+site. Portrait videos use the short side. For example, `quality=720` on
+`/fetch` or `/api/download` asks yt-dlp to prefer up to 720p. If every
+source is larger, yt-dlp prefers the smallest available. This does not
+upscale video or force a transcode. The size in Preview describes the
+default source selection.
+
+Use this with Auto, Original, iPhone or Messaging. MP3, GIF, Data saver
+and manual format overrides have their own selection rules.
+
 ## Using the download library
 
 Paste a link, choose a [download preset](#download-presets), then press

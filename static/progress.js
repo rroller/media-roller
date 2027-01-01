@@ -146,7 +146,10 @@
     const form = document.querySelector('#download-form');
     const format = form.querySelector('select');
     const clip = form.querySelector('#gif-clip');
+    const quality = form.elements.namedItem('quality');
     function updatePreset() {
+        quality.closest('label').hidden = ['mp3', 'gif', 'data-saver'].includes(format.value);
+        quality.disabled = quality.closest('label').hidden || format.disabled;
         form.querySelector('#preset-hint').textContent = format.selectedOptions[0].dataset.hint || '';
         clip.hidden = format.value !== 'gif';
         for (const field of clip.querySelectorAll('input')) {
