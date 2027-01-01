@@ -4,9 +4,10 @@
     <meta charset="utf-8">
     <title>Media Roller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="/static/css/style.css?v=7">
+    <link rel="stylesheet" href="/static/css/style.css?v=8">
     <script defer src="/static/progress.js?v=4"></script>
     <script defer src="/static/preview.js?v=2"></script>
+    {{if queueEnabled}}<script defer src="/static/batch.js"></script>{{end}}
 </head>
 <body class="home">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -23,12 +24,13 @@
                 <svg class="icon" aria-hidden="true"><use href="#link"/></svg>
                 <input name="url" type="url" placeholder="Paste a media URL" aria-label="Media URL" required value="{{.url}}" autofocus>
             </label>
+            {{if queueEnabled}}<textarea name="urls" rows="5" hidden disabled required aria-label="Media URLs, one per line" placeholder="Paste up to 20 links, one per line"></textarea>{{end}}
             <select name="preset" aria-label="Download format" aria-describedby="preset-hint">
                 <option value="">Auto</option>
                 <option value="original" {{if eq .preset "original"}}selected{{end}} data-hint="Best available quality. The original format may not play in your browser.">Original</option>
                 {{template "formats" .}}
             </select>
-            <button type="submit" id="button-submit"><svg class="icon" aria-hidden="true"><use href="#save"/></svg>Download</button>
+            <button type="submit" id="button-submit"><svg class="icon" aria-hidden="true"><use href="#save"/></svg><span>Download</span></button>
             <div id="preset-hint" role="status"></div>
             <div class="clip-fields" id="gif-clip">
                 {{template "timing" .}}
@@ -39,7 +41,9 @@
                 <select form="download-form" name="quality" data-initial="{{.quality}}" aria-label="Video quality"></select>
             </label>
             <button type="button" id="preview-link" hidden aria-controls="link-preview" aria-expanded="false">Preview</button>
+            {{if queueEnabled}}<button type="button" id="batch-toggle" hidden aria-pressed="false">Batch</button>{{end}}
         </div>
+        {{if queueEnabled}}<div id="batch-result" role="status" hidden><span></span> <a href="/queue" hidden>View queue</a></div>{{end}}
         <div id="link-preview" hidden>
             <img hidden alt="">
             <div>

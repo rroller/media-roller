@@ -125,6 +125,18 @@ default source selection.
 Use this with Auto, Original, iPhone or Messaging. MP3, GIF, Data saver
 and manual format overrides have their own selection rules.
 
+## Batch downloads
+
+Select **Batch** or paste multiple lines in the URL field. Enter up to 20
+links, one per line, select a shared preset and quality, then choose
+**Queue links**. Close the page after confirmation. Open **Queue** to
+follow progress or retry failed jobs. Cached results remain in Downloads.
+
+The form posts `urls` (newline-separated), `preset`, `quality`, and optional GIF
+timing to `/api/batch`. Invalid input starts no jobs. Blank lines and repeated
+requests are skipped. The normal per-link playlist behavior, cache, timeout
+and concurrency settings still apply. Batch requires the shared library.
+
 ## Using the download library
 
 Paste a link, choose a [download preset](#download-presets), then press
