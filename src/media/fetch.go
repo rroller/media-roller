@@ -112,6 +112,7 @@ func renderDownload(w http.ResponseWriter, r *http.Request, req downloadRequest)
 	data := map[string]any{
 		"url":          req.mediaURL,
 		"preset":       req.preset,
+		"quality":      req.quality,
 		"clipStart":    req.clipStart,
 		"clipDuration": req.clipDuration,
 		"cards":        library(media),

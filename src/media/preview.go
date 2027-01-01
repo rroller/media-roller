@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -39,6 +40,7 @@ type preview struct {
 	Duration  int    `json:"duration,omitempty"`
 	Width     int    `json:"width,omitempty"`
 	Height    int    `json:"height,omitempty"`
+	Qualities []int  `json:"qualities,omitempty"`
 	Size      int64  `json:"size,omitempty"`
 }
 
@@ -47,6 +49,16 @@ func (f sourceFormat) size() int64 {
 		return int64(f.Bytes)
 	}
 	return int64(f.Approx)
+}
+
+func (f sourceFormat) resolution() int {
+	if f.DRM || f.Video == "none" {
+		return 0
+	}
+	if f.Width > 0 && f.Height > 0 {
+		return min(f.Width, f.Height)
+	}
+	return f.Height
 }
 
 func (s sourceInfo) summary() preview {
@@ -60,6 +72,17 @@ func (s sourceInfo) summary() preview {
 			p.Size += track.size()
 		}
 	}
+	for _, format := range s.Formats {
+		if q := format.resolution(); q > 0 && q <= 8640 {
+			p.Qualities = append(p.Qualities, q)
+		}
+	}
+	if len(p.Qualities) == 0 && s.resolution() > 0 && s.resolution() <= 8640 {
+		p.Qualities = []int{s.resolution()}
+	}
+	slices.Sort(p.Qualities)
+	p.Qualities = slices.Compact(p.Qualities)
+	slices.Reverse(p.Qualities)
 	return p
 }
 

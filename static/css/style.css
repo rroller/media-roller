@@ -351,7 +351,9 @@ body { background-color: #43464a; }
 #convert-dialog:has(#trim-tools:not([hidden])) { width: min(30rem, 94%); padding: 1rem; }
 #convert-form .clip-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
 
-.link-actions { display: flex; align-items: center; gap: 1.25rem; }
+.link-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem 1rem; }
+.quality { display: flex; align-items: center; gap: .35rem; color: var(--muted); font-size: .9rem; }
+.quality select { background: var(--panel); color: white; color-scheme: dark; min-height: 2.25rem; padding: 0 .35rem; }
 .link-actions button { background: none; color: var(--accent); padding: .6rem 0; font-size: .92rem; font-weight: 600; }
 #link-preview:not([hidden]) {
     display: flex;

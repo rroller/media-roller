@@ -22,7 +22,7 @@ type downloadRequest struct {
 	mergeFormat, recodeVideo      string
 	audioFormat, audioQuality     string
 	playlistItems                 string
-	preset                        string
+	preset, quality               string
 	clipStart, clipDuration       int
 	extractAudio                  bool
 	noPlaylist, noCookies         bool
@@ -71,7 +71,7 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 	// Keep the original option spellings in the cache key for existing clients.
 	cacheArgs := make(map[string]string)
 	for key, values := range query {
-		if key != "url" && key != "preset" && fields[key] == nil && switches[key] == nil {
+		if key != "url" && key != "preset" && key != "quality" && fields[key] == nil && switches[key] == nil {
 			if strings.HasPrefix(key, "-") {
 				return downloadRequest{}, errors.New("unsupported download option")
 			}
@@ -89,6 +89,11 @@ func parseDownloadRequest(rawQuery string) (downloadRequest, error) {
 			}
 			req.mediaURL = utils.NormalizeUrl(input)
 			continue
+		case key == "quality":
+			if value == "" || value == "best" {
+				continue
+			}
+			req.quality = value
 		case key == "preset":
 			value = strings.ToLower(strings.TrimSpace(value))
 			switch value {
@@ -208,6 +213,15 @@ func (req downloadRequest) validate() error {
 		parsed.Hostname() == "" || parsed.User != nil || strings.IndexFunc(req.mediaURL, unicode.IsControl) >= 0 {
 		return errors.New("a valid HTTP or HTTPS media URL is required")
 	}
+	if req.quality != "" {
+		pixels, err := strconv.Atoi(req.quality)
+		if err != nil || pixels < 1 || pixels > 8640 || strconv.Itoa(pixels) != req.quality {
+			return errors.New("quality must be best or a resolution such as 720")
+		}
+		if req.format != "" || req.formatSort != "" || req.extractAudio || req.preset == "gif" || req.preset == "data-saver" {
+			return errors.New("quality cannot be combined with format overrides, audio extraction, GIF or Data saver")
+		}
+	}
 	// Name the option without returning client values or credentials.
 	switch {
 	case invalidFormatValue(req.format):
@@ -265,6 +279,15 @@ func (req downloadRequest) downloaderArgs(cookieFile, proxy, dir string) []strin
 		format, sortBy, merge = "bv*+ba/b/bv", "res:480,codec:h264", ""
 	case "gif":
 		format, sortBy, merge = "bv/b", "res:480", ""
+	}
+	if req.quality != "" {
+		// Prefer resolution before codecs. res uses the smaller dimension,
+		// so a portrait 720x1280 clip and a landscape 1280x720 clip match.
+		format, sortBy = "bv*+ba/b/bv", "res:"+req.quality
+		if req.preset != "original" {
+			sortBy += ",codec:h264"
+		}
+		args = append(args, "--format-sort-force")
 	}
 	args = append(args, "--format", cmp.Or(req.format, format))
 	if order := cmp.Or(req.formatSort, sortBy); order != "" {
