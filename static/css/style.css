@@ -367,3 +367,19 @@ body { background-color: #43464a; }
 }
 #link-preview img { width: min(30%, 10rem); max-height: 7rem; object-fit: contain; border-radius: .35rem; }
 #link-preview [role=status] { color: var(--muted); font-size: .88rem; }
+
+#download-form textarea {
+    grid-column: 1 / -1;
+    resize: vertical;
+    min-width: 0;
+    padding: .65rem;
+    border-radius: .35rem;
+    color-scheme: light;
+    color: #495057;
+    background: white;
+    font: inherit;
+}
+#download-form:has(textarea:enabled) { grid-template-columns: minmax(0, 1fr) auto; }
+#batch-result { color: var(--muted); margin-top: .35rem; }
+#batch-result a { color: var(--accent); font-weight: 600; }
+#batch-result[data-error] { color: #ffb3b3; }
