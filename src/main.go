@@ -25,6 +25,7 @@ func main() {
 		router.With(http.NewCrossOriginProtection().Handler).Post("/queue", media.QueueAction)
 		router.Get("/fetch", media.FetchMedia)
 		router.Get("/api/download", media.FetchMediaApi)
+		router.With(http.NewCrossOriginProtection().Handler).Post("/api/preview", media.Preview)
 		router.Get("/download", media.ServeMedia)
 		router.Post("/media/delete", media.DeleteMedia)
 		router.With(http.NewCrossOriginProtection().Handler).Post("/media/convert", media.ConvertMedia)

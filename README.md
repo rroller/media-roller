@@ -104,6 +104,14 @@ cosign verify --certificate-oidc-issuer=https://token.actions.githubusercontent.
 docker buildx imagetools inspect "$image" --format '{{ json .SBOM }}'
 ```
 
+## Preview a link
+
+Choose **Preview** to look up the first item without saving it. The title,
+thumbnail, duration, source dimensions and approximate source size depend on
+the site. The size can change after conversion. Preview uses one available
+download slot for up to 35 seconds. It does not run when the page loads or
+when you paste a URL. Download still works independently.
+
 ## Using the download library
 
 Paste a link, choose a [download preset](#download-presets), then press

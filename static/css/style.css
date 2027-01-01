@@ -350,3 +350,18 @@ body { background-color: #43464a; }
 #trim-tools button:disabled { cursor: default; }
 #convert-dialog:has(#trim-tools:not([hidden])) { width: min(30rem, 94%); padding: 1rem; }
 #convert-form .clip-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+
+.link-actions { display: flex; align-items: center; gap: 1.25rem; }
+.link-actions button { background: none; color: var(--accent); padding: .6rem 0; font-size: .92rem; font-weight: 600; }
+#link-preview:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: .8rem;
+    padding: .75rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: .55rem;
+    overflow-wrap: anywhere;
+}
+#link-preview img { width: min(30%, 10rem); max-height: 7rem; object-fit: contain; border-radius: .35rem; }
+#link-preview [role=status] { color: var(--muted); font-size: .88rem; }

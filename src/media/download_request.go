@@ -232,7 +232,7 @@ func invalidFormatValue(value string) bool {
 	return len(value) > 4096 || strings.HasPrefix(strings.TrimSpace(value), "-") || strings.IndexFunc(value, unicode.IsControl) >= 0
 }
 
-func (req downloadRequest) downloaderArgs(cookieFile, proxy, dir string) []string {
+func (req downloadRequest) sourceArgs(cookieFile, proxy string) []string {
 	var args []string
 	// Muse can send 103 Early Hints before the share page. Use yt-dlp's
 	// curl-backed generic extractor so it reads the final response.
@@ -247,6 +247,11 @@ func (req downloadRequest) downloaderArgs(cookieFile, proxy, dir string) []strin
 	if proxy != "" {
 		args = append(args, "--proxy", proxy)
 	}
+	return args
+}
+
+func (req downloadRequest) downloaderArgs(cookieFile, proxy, dir string) []string {
+	args := req.sourceArgs(cookieFile, proxy)
 	format := "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
 	sortBy, merge := "codec:h264", "mp4"
 	switch req.preset {
