@@ -29,11 +29,12 @@ type libraryEntry struct {
 	id       string
 	modified time.Time
 	once     sync.Once
+	metadata *cardMetadata
 	card     *libraryCard
 	search   string
 }
 
-func (entry *libraryEntry) load() {
+func (entry *libraryEntry) load(scratch *[]byte) {
 	// The directory may have been replaced since the snapshot was built.
 	if info, err := os.Lstat(filepath.Join(downloadDir, entry.id)); err != nil || !info.IsDir() {
 		return
@@ -46,7 +47,7 @@ func (entry *libraryEntry) load() {
 	if len(files) == 0 {
 		return
 	}
-	card := cardForDownload(files)
+	card := entry.metadata.card(files, scratch)
 	entry.card = &card
 	format := card.Format()
 	if card.IsGallery() {
@@ -79,15 +80,22 @@ func libraryEntries(ctx context.Context) ([]*libraryEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	if homeLibrary.version == version && homeLibrary.dir == downloadDir &&
-		root.ModTime().Equal(homeLibrary.modified) && time.Now().Before(homeLibrary.expires) {
+	fresh := homeLibrary.dir == downloadDir && time.Now().Before(homeLibrary.expires)
+	if fresh && homeLibrary.version == version && root.ModTime().Equal(homeLibrary.modified) {
 		return homeLibrary.entries, nil
 	}
 	folders, err := os.ReadDir(downloadDir)
 	if err != nil {
 		return nil, err
 	}
-	var entries []*libraryEntry
+	// Adding or removing one download shouldn't discard every other card.
+	previous := make(map[string]*libraryEntry)
+	if homeLibrary.dir == downloadDir {
+		for _, entry := range homeLibrary.entries {
+			previous[entry.id] = entry
+		}
+	}
+	entries := make([]*libraryEntry, 0, len(folders))
 	for _, folder := range folders {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -96,14 +104,29 @@ func libraryEntries(ctx context.Context) ([]*libraryEntry, error) {
 			continue
 		}
 		if info, err := folder.Info(); err == nil && info.IsDir() {
-			entries = append(entries, &libraryEntry{id: folder.Name(), modified: info.ModTime()})
+			entry := &libraryEntry{id: folder.Name(), modified: info.ModTime()}
+			if old := previous[entry.id]; old != nil && old.modified.Equal(entry.modified) {
+				// On expiry, recheck media and both sidecars lazily. In-place
+				// changes to files don't necessarily change the folder mtime.
+				if fresh {
+					entry = old
+				} else {
+					entry.metadata = old.metadata
+				}
+			} else {
+				entry.metadata = new(cardMetadata)
+			}
+			entries = append(entries, entry)
 		}
 	}
 	// ReadDir supplies a stable tie-breaker by ID.
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].modified.After(entries[j].modified) })
 	homeLibrary.version = version
 	homeLibrary.dir, homeLibrary.modified = downloadDir, root.ModTime()
-	homeLibrary.entries, homeLibrary.expires = entries, time.Now().Add(time.Minute)
+	homeLibrary.entries = entries
+	if !fresh {
+		homeLibrary.expires = time.Now().Add(time.Minute)
+	}
 	return entries, nil
 }
 
@@ -132,11 +155,12 @@ func browseLibrary(ctx context.Context, params url.Values) (libraryPage, error) 
 	}
 	skip := (number - 1) * libraryPageSize
 	query := strings.ToLower(page.Query)
+	var scratch []byte
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
 			return libraryPage{}, err
 		}
-		entry.once.Do(entry.load)
+		entry.once.Do(func() { entry.load(&scratch) })
 		if entry.card == nil || !strings.Contains(entry.search, query) {
 			continue
 		}

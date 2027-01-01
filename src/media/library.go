@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dustin/go-humanize"
@@ -48,11 +49,28 @@ func saveDetails(dir, source, title string) error {
 	return os.WriteFile(filepath.Join(dir, detailsName), data, 0600)
 }
 
-func readDetails(dir, name string) mediaDetails {
+// Each folder has at most two metadata files for its card. Keep only the
+// parsed display fields, never the full yt-dlp response, across snapshots.
+type cachedDetails struct {
+	info    os.FileInfo
+	details mediaDetails
+}
+
+type cardMetadata struct {
+	sync.Mutex
+	current, legacy cachedDetails
+}
+
+// A scan reuses one scratch buffer across files. A concurrent scan has its own.
+func (cache *cachedDetails) read(dir, name string, scratch *[]byte) mediaDetails {
 	filename := filepath.Join(dir, name)
 	info, err := os.Lstat(filename)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 8<<20 {
 		return mediaDetails{}
+	}
+	if old := cache.info; old != nil && old.Name() == name && old.Size() == info.Size() &&
+		old.ModTime().Equal(info.ModTime()) && os.SameFile(old, info) {
+		return cache.details
 	}
 	file, err := os.Open(filename)
 	if err != nil {
@@ -60,10 +78,18 @@ func readDetails(dir, name string) mediaDetails {
 	}
 	defer func() { _ = file.Close() }()
 	var d mediaDetails
-	if json.NewDecoder(io.LimitReader(file, 8<<20)).Decode(&d) != nil {
+	if int64(cap(*scratch)) < info.Size() {
+		*scratch = make([]byte, info.Size())
+	}
+	data := (*scratch)[:info.Size()]
+	if _, err := io.ReadFull(file, data); err != nil {
+		return mediaDetails{}
+	}
+	if json.Unmarshal(data, &d) != nil {
 		return mediaDetails{}
 	}
 	d.Source = sourceLink(d.Source)
+	cache.info, cache.details = info, d
 	return d
 }
 
@@ -98,15 +124,22 @@ func library(files []Media) []libraryCard {
 }
 
 func cardForDownload(files []Media) libraryCard {
+	var scratch []byte
+	return new(cardMetadata).card(files, &scratch)
+}
+
+func (meta *cardMetadata) card(files []Media, scratch *[]byte) libraryCard {
+	meta.Lock()
+	defer meta.Unlock()
 	first := files[0]
 	dir := getMediaDirectory(first.Id)
 	var size int64
 	for _, file := range files {
 		size += file.SizeInBytes
 	}
-	d := readDetails(dir, detailsName)
+	d := meta.current.read(dir, detailsName, scratch)
 	base := strings.TrimSuffix(first.Name, filepath.Ext(first.Name))
-	legacy := readDetails(dir, base+".info.json")
+	legacy := meta.legacy.read(dir, base+".info.json", scratch)
 	card := libraryCard{Media: first, Files: files, Size: humanize.Bytes(uint64(size)), SavedAt: d.SavedAt,
 		Title: cmp.Or(d.Title, legacy.Title), Source: cmp.Or(legacy.Source, d.Source)}
 	if card.SavedAt.IsZero() {

@@ -53,20 +53,39 @@
     }
 
     let timer, request;
-    function stopSearch() {
+    function cancelSearch() {
         clearTimeout(timer);
-        request?.abort();
+        request?.controller.abort();
+        request = null;
+    }
+
+    function finishSearch() {
+        request = null;
+        const status = results.querySelector('#library-status');
+        if (status) status.textContent = '';
         results.querySelector('#library-content')?.removeAttribute('aria-busy');
     }
 
-    // Keep the form and any active download intact while searching other pages.
-    async function browse(url, recent) {
-        stopSearch();
+    // Show feedback immediately, including while waiting for typing to pause.
+    function browse(url, recent, delay = 0) {
+        // Enter can arrive while the search started by typing is already running.
+        if (!recent && request?.url === url.href) return;
+        cancelSearch();
         const content = results.querySelector('#library-content');
         results.querySelector('#library-error').hidden = true;
         content.setAttribute('aria-busy', 'true');
-        request = new AbortController();
-        const {signal} = request;
+        const status = results.querySelector('#library-status');
+        const message = url.searchParams.has('q') ? 'Searching…' : 'Loading…';
+        if (status.textContent !== message) status.textContent = message;
+        if (delay) timer = setTimeout(() => loadLibrary(url, recent, content), delay);
+        else loadLibrary(url, recent, content);
+    }
+
+    // Keep the form and any active download intact while searching other pages.
+    async function loadLibrary(url, recent, content) {
+        const controller = new AbortController();
+        const {signal} = controller;
+        request = {url: url.href, controller};
         try {
             const fragment = new URL(url);
             fragment.searchParams.set('library', '1');
@@ -86,21 +105,20 @@
             history.replaceState(null, '', url);
             refreshLibrary();
         } catch {
-            if (!signal.aborted) {
-                content.removeAttribute('aria-busy');
-                results.querySelector('#library-error').hidden = false;
-            }
+            if (!signal.aborted) results.querySelector('#library-error').hidden = false;
+        } finally {
+            // An older, cancelled request must not clear the next search's status.
+            if (!signal.aborted) finishSearch();
         }
     }
 
-    function searchLibrary(input) {
+    function searchLibrary(input, immediate = false) {
         const query = input.value.trim();
         if (results.hasAttribute('data-library')) {
             if (!window.AbortController) return;
-            stopSearch();
             const url = new URL('/', location.href);
             if (query) url.searchParams.set('q', query);
-            timer = setTimeout(() => browse(url), 300);
+            browse(url, null, query && !immediate ? 200 : 0);
             return;
         }
         // Standalone download responses and private libraries stay local.
@@ -111,7 +129,8 @@
     }
 
     function addResult(html) {
-        stopSearch();
+        cancelSearch();
+        finishSearch();
         const grid = results.querySelector('.media-grid');
         if (!grid) {
             results.innerHTML = html;
@@ -139,7 +158,7 @@
         if (event.target.id !== 'library-search') return;
         if (results.hasAttribute('data-library') && !window.AbortController) return;
         event.preventDefault();
-        searchLibrary(event.target.elements.q);
+        searchLibrary(event.target.elements.q, true);
     });
     refreshLibrary();
 

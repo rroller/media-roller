@@ -3,6 +3,7 @@ package media
 import (
 	"fmt"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -32,7 +33,8 @@ func TestBrowseDownloads(t *testing.T) {
 		return w.Body.String()
 	}
 	home := get("/")
-	if strings.Count(home, `class="media-card"`) != libraryPageSize ||
+	if !strings.Contains(home, `id="library-status" role="status"`) ||
+		strings.Count(home, `class="media-card"`) != libraryPageSize ||
 		!strings.Contains(home, `rel="next" href="/?page=2"`) ||
 		strings.Contains(home, `rel="prev"`) || !strings.Contains(home, `data-poster="`) ||
 		strings.Contains(home, ` poster="`) || strings.Contains(home, "item00") {
@@ -75,6 +77,7 @@ func TestLibrarySnapshotInvalidation(t *testing.T) {
 	dir := getMediaDirectory("existing")
 	writeTestFile(t, dir+"video.mp4", "video")
 	writeTestFile(t, dir+"video.info.json", `{"title":"Old"}`)
+	setModified(t, dir+"video.info.json", time.Unix(1, 0))
 	first, err := browseLibrary(t.Context(), nil)
 	if err != nil || len(first.Cards) != 1 || first.Cards[0].Title != "Old" {
 		t.Fatal("expected initial download")
@@ -96,6 +99,70 @@ func TestLibrarySnapshotInvalidation(t *testing.T) {
 	empty, err := browseLibrary(t.Context(), nil)
 	if err != nil || len(empty.Cards) != 0 {
 		t.Fatal("deleted download still listed")
+	}
+}
+
+func TestLibrarySearchRefresh(t *testing.T) {
+	testDownloadDir(t)
+	dir := getMediaDirectory("existing")
+	writeTestFile(t, dir+"video.mp4", "video")
+	writeTestFile(t, dir+"video.info.json", `{"title":"Original"}`)
+	setModified(t, dir, time.Unix(1, 0))
+	search := func(term string, count int) {
+		t.Helper()
+		page, err := browseLibrary(t.Context(), url.Values{"q": {term}})
+		if err != nil || len(page.Cards) != count {
+			t.Fatalf("search %q got %d cards, want %d, err=%v", term, len(page.Cards), count, err)
+		}
+	}
+	search("original", 1)
+	original := homeLibrary.entries[0]
+	deadline := homeLibrary.expires
+
+	writeTestFile(t, getMediaDirectory("another")+"new.mp4", "video")
+	invalidateLibrary()
+	search("new", 1)
+	if homeLibrary.entries[1] != original || !homeLibrary.expires.Equal(deadline) {
+		t.Fatal("an unrelated download discarded the existing card or postponed its refresh")
+	}
+
+	homeLibrary.expires = time.Time{}
+	search("original", 1)
+	if homeLibrary.entries[1].metadata != original.metadata {
+		t.Fatal("an unchanged download lost its cached metadata on expiry")
+	}
+
+	writeTestFile(t, dir+detailsName, `{"title":"Updated"}`)
+	setModified(t, dir, time.Unix(2, 0))
+	invalidateLibrary()
+	search("original", 0)
+	search("updated", 1)
+}
+
+func TestCachedDetailsReplacement(t *testing.T) {
+	dir := t.TempDir()
+	var cache cachedDetails
+	var scratch []byte
+	name := "movie.info.json"
+	file := dir + "/" + name
+	stamp := time.Unix(1, 0)
+	writeTestFile(t, file, `{"title":"Old"}`)
+	setModified(t, file, stamp)
+	if got := cache.read(dir, name, &scratch); got.Title != "Old" {
+		t.Fatal("missing initial title")
+	}
+	scratch = nil
+	if got := cache.read(dir, name, &scratch); got.Title != "Old" || scratch != nil {
+		t.Fatal("unchanged file should return its title without reading again")
+	}
+	// A replacement can have the same name, length and modification time.
+	writeTestFile(t, file+".tmp", `{"title":"New"}`)
+	setModified(t, file+".tmp", stamp)
+	if err := os.Rename(file+".tmp", file); err != nil {
+		t.Fatal(err)
+	}
+	if got := cache.read(dir, name, &scratch); got.Title != "New" {
+		t.Fatal("replacement file returned a stale title")
 	}
 }
 
@@ -130,13 +197,13 @@ printf '\377\330\377test'
 	}
 }
 
-// Measure the cost of visiting a large library without creating real videos.
-func BenchmarkHomeLibrary(b *testing.B) {
+func seedLibraryBenchmark(b *testing.B, metadata []byte) {
+	b.Helper()
 	old := downloadDir
 	downloadDir = b.TempDir() + "/"
 	b.Cleanup(func() { downloadDir = old })
 	b.Setenv("MR_MEDIA_LIST_ENABLED", "true")
-	metadata := []byte(`{"title":"Clip","description":"` + strings.Repeat("x", 32<<10) + `"}`)
+
 	for i := range 1000 {
 		dir := getMediaDirectory(fmt.Sprintf("%032x", i))
 		if err := os.Mkdir(dir, 0700); err != nil {
@@ -149,17 +216,50 @@ func BenchmarkHomeLibrary(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
+}
+
+// Measure the cost of visiting a large library without creating real videos.
+func BenchmarkHomeLibrary(b *testing.B) {
+	seedLibraryBenchmark(b, []byte(`{"title":"Clip","description":"`+strings.Repeat("x", 32<<10)+`"}`))
 	r := httptest.NewRequest("GET", "/", nil)
 	for _, name := range []string{"first", "cached"} {
 		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				if name == "first" {
-					invalidateLibrary()
+					homeLibrary.Lock()
+					homeLibrary.dir = ""
+					homeLibrary.Unlock()
 				}
 				w := httptest.NewRecorder()
 				Index(w, r)
 				b.ReportMetric(float64(w.Body.Len()), "B/html")
+			}
+		})
+	}
+}
+
+// A rare term forces a scan of every card, including large yt-dlp sidecars.
+func BenchmarkLibrarySearch(b *testing.B) {
+	seedLibraryBenchmark(b, []byte(`{"title":"Clip","description":"`+strings.Repeat("x", 64<<10)+`","webpage_url":"https://example.org/post"}`))
+	query := url.Values{"q": {"missing title"}}
+	for _, name := range []string{"cold", "cached", "after-download", "expired"} {
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				homeLibrary.Lock()
+				switch name {
+				case "cold":
+					homeLibrary.dir = ""
+				case "after-download":
+					invalidateLibrary()
+				case "expired":
+					homeLibrary.expires = time.Time{}
+				}
+				homeLibrary.Unlock()
+				if _, err := browseLibrary(b.Context(), query); err != nil {
+					b.Fatal(err)
+				}
 			}
 		})
 	}

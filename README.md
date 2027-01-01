@@ -185,14 +185,17 @@ Paste a link, choose a [download preset](#download-presets), then press
 **Download**. Leave **Auto** selected for the usual video or image download.
 The library shows 12 downloads per page, ordered by the most recently
 modified download folders. Use **Previous** and **Next** to browse, or search
-by title, site or file type across all pages. Play video or audio inline,
+by title, site or file type across all pages. **Searching…** appears as you
+type and the previous results stay visible until the new results arrive.
+Press Enter to search immediately. Play video or audio inline,
 open the source site, or download a saved file.
 Deleting a gallery or playlist removes every file in that download.
 
-The server sends the form before reading the download drive. It caches
-the folder list and recently viewed metadata for up to a minute between
-requests. Downloads, deletions and cleanup refresh the list. The first
-search for an uncommon term may need to read the whole library.
+The server sends the form before reading the download drive. The first
+search for an uncommon term may need to read the whole library. Later
+searches reuse titles and sources from unchanged files, even after a
+download, deletion or cleanup. Media Roller rechecks files as needed
+after a minute to pick up edits made outside the app.
 
 Video previews use still images until you tap Play. The first two cards
 can show previews immediately, and others load as you scroll. Media Roller uses FFmpeg to create
