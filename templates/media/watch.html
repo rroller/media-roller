@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Watch · Media Roller</title>
+    <title>Stream · Media Roller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="/static/css/style.css?v=11">
     <script defer src="/static/watch-mp4.js"></script>
-    <script defer src="/static/watch.js?v=4"></script>
+    <script defer src="/static/watch.js?v=5"></script>
 </head>
 <body class="home">
 {{template "masthead.html" "watch"}}
@@ -31,7 +31,7 @@
         </label>
     </div>
     <section id="watch-info" hidden aria-labelledby="watch-title">
-        <h1 id="watch-title">Watch</h1>
+        <h1 id="watch-title">Stream</h1>
         <p><span id="watch-source"></span> · Streaming only</p>
         <div id="watch-actions" class="watch-bar">
             <button id="watch-copy">
@@ -48,7 +48,7 @@
             </button>
         </div>
         <div id="watch-feedback" role="status"></div>
-        <input id="watch-address" aria-label="Watch link" readonly hidden>
+        <input id="watch-address" aria-label="Stream link" readonly hidden>
     </section>
 </main>
 </body>

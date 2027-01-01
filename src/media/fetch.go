@@ -35,6 +35,10 @@ var idCharSet = regexp.MustCompile(`^[a-zA-Z0-9]+$`).MatchString
 
 func Index(w http.ResponseWriter, r *http.Request) {
 	params := r.URL.Query()
+	if params.Get("library") == "sites" {
+		serveLibrarySites(w, r)
+		return
+	}
 	data := map[string]any{"ytDlpVersion": cachedYtDlpVersion.Load()}
 	partial := params.Get("library") == "1"
 	if !partial {

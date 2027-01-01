@@ -75,7 +75,7 @@
         results.querySelector('#library-error').hidden = true;
         content.setAttribute('aria-busy', 'true');
         const status = results.querySelector('#library-status');
-        const message = url.searchParams.has('q') ? 'Searching…' : 'Loading…';
+        const message = url.search ? 'Searching…' : 'Loading…';
         if (status.textContent !== message) status.textContent = message;
         if (delay) timer = setTimeout(() => loadLibrary(url, recent, content), delay);
         else loadLibrary(url, recent, content);
@@ -115,9 +115,11 @@
     function searchLibrary(input, immediate = false) {
         const query = input.value.trim();
         if (results.hasAttribute('data-library')) {
-            if (!window.AbortController) return;
+            if (!window.fetch || !window.AbortController) return;
             const url = new URL('/', location.href);
-            if (query) url.searchParams.set('q', query);
+            for (const [key, value] of new FormData(input.form)) {
+                if (value.trim()) url.searchParams.set(key, value.trim());
+            }
             browse(url, null, query && !immediate ? 200 : 0);
             return;
         }
@@ -126,6 +128,102 @@
             card.hidden = !card.textContent.toLowerCase().includes(query.toLowerCase());
         }
         results.querySelector('#no-matches').hidden = !!results.querySelector('.media-card:not([hidden])');
+    }
+
+    const searchForm = results.querySelector('#library-search');
+    const filters = results.querySelector('#library-filters');
+    const picker = results.querySelector('#site-picker');
+    const toggle = results.querySelector('#filter-toggle');
+    const clear = results.querySelector('#clear-filters');
+
+    function updateFilters() {
+        const count = [...filters.querySelectorAll('input, select')].filter(field => field.value).length;
+        toggle.querySelector('span').textContent = count || '';
+        clear.hidden = count === 0;
+        picker.classList.toggle('active', !!searchForm.elements.site.value);
+    }
+
+    function resetFilters() {
+        if (!filters) return;
+        for (const field of filters.querySelectorAll('input, select')) field.value = '';
+        picker.querySelector('summary span').textContent = 'All sites';
+        picker.open = false;
+        updateFilters();
+    }
+
+    // Discover every site on demand without slowing down the first page.
+    async function loadSites(signal) {
+        const options = picker.querySelector('#site-options');
+        const loading = document.createElement('span');
+        loading.setAttribute('role', 'status');
+        loading.textContent = 'Loading sites…';
+        function option(host, label) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.value = host;
+            button.textContent = label;
+            button.setAttribute('aria-pressed', String(host === searchForm.elements.site.value));
+            options.append(button);
+        }
+        options.replaceChildren();
+        option('', 'All sites');
+        options.append(loading);
+        try {
+            const response = await fetch('/?library=sites', {signal});
+            if (!response.ok) throw new Error();
+            const sites = await response.json();
+            if (signal.aborted) return;
+            loading.remove();
+            for (const [host, label] of Object.entries(sites).sort((a, b) => a[1].localeCompare(b[1]))) {
+                option(host, label);
+            }
+        } catch {
+            if (!signal.aborted) loading.textContent = 'Could not load sites. Reopen to retry.';
+        }
+    }
+
+    if (filters && window.fetch && window.AbortController) {
+        searchForm.elements.site.type = 'hidden';
+        searchForm.querySelector('[type=submit]').hidden = true;
+        toggle.hidden = picker.hidden = false;
+        updateFilters();
+        toggle.addEventListener('click', () => {
+            picker.open = false;
+            toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+        });
+        clear.addEventListener('click', () => {
+            resetFilters();
+            searchLibrary(searchForm.elements.q, true);
+        });
+        filters.addEventListener('change', () => {
+            updateFilters();
+            searchLibrary(searchForm.elements.q, true);
+        });
+        let sitesRequest;
+        picker.addEventListener('toggle', () => {
+            sitesRequest?.abort();
+            if (!picker.open) return;
+            sitesRequest = new AbortController();
+            loadSites(sitesRequest.signal);
+        });
+        picker.addEventListener('click', event => {
+            const button = event.target.closest('button');
+            if (!button) return;
+            searchForm.elements.site.value = button.value;
+            picker.querySelector('summary span').textContent = button.textContent;
+            picker.open = false;
+            picker.querySelector('summary').focus();
+            updateFilters();
+            searchLibrary(searchForm.elements.q, true);
+        });
+        document.addEventListener('click', event => {
+            if (!picker.contains(event.target)) picker.open = false;
+        });
+        picker.addEventListener('keydown', event => {
+            if (event.key !== 'Escape') return;
+            picker.open = false;
+            picker.querySelector('summary').focus();
+        });
     }
 
     function addResult(html) {
@@ -141,6 +239,8 @@
                 grid.querySelector('[data-id="' + card.dataset.id + '"]')?.remove();
                 grid.prepend(card);
             }
+            results.querySelector('.media-library').hidden = false;
+            resetFilters();
             results.querySelector('input[type="search"]').value = '';
             results.querySelector('#no-matches').hidden = true;
             for (const card of grid.querySelectorAll('.media-card[hidden]')) card.hidden = false;
@@ -156,7 +256,7 @@
     });
     results.addEventListener('submit', event => {
         if (event.target.id !== 'library-search') return;
-        if (results.hasAttribute('data-library') && !window.AbortController) return;
+        if (results.hasAttribute('data-library') && (!window.fetch || !window.AbortController)) return;
         event.preventDefault();
         searchLibrary(event.target.elements.q, true);
     });

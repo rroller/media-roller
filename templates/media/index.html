@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <title>Media Roller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="/static/css/style.css?v=12">
-    <script defer src="/static/progress.js?v=5"></script>
+    <link rel="stylesheet" href="/static/css/style.css?v=13">
+    <script defer src="/static/progress.js?v=6"></script>
     <script defer src="/static/preview.js?v=2"></script>
     <script defer src="/static/watch-link.js"></script>
     {{if queueEnabled}}<script defer src="/static/batch.js"></script>{{end}}
@@ -21,7 +21,7 @@
     <section class="composer" aria-labelledby="start">
         <div class="composer-heading">
             <h1 id="start">Download media</h1>
-            <button type="button" id="watch-link" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2v12l10-6z"/></svg>Watch</button>
+            <button type="button" id="watch-link" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2v12l10-6z"/></svg>Stream</button>
         </div>
         <form id="download-form" action="/fetch" method="GET">
             <label class="url-field">
@@ -67,14 +67,52 @@
 {{end}}{{block "body" .}}
     <div id="download-results" {{if .page}}data-library="{{.pageSize}}"{{end}}>
     {{block "library" .}}
-        {{if or .cards .page.Query .page.Previous}}
-        <section class="media-library" aria-labelledby="downloads-heading">
-            <div class="library-heading">
-                <h2 id="downloads-heading"><span id="library-status" role="status"></span><span>Downloads</span></h2>
-                <form id="library-search" action="/" method="GET" {{if not .page}}hidden{{end}}>
-                    <input type="search" name="q" placeholder="Search" aria-label="Search downloads" value="{{.page.Query}}">
-                </form>
-            </div>
+        {{if or .cards .page}}
+        <section class="media-library" aria-label="Media library" {{if not (or .cards .page.Query .page.Previous .page.Site .page.Kind .page.Days)}}hidden{{end}}>
+            <form id="library-search" action="/" method="GET" role="search" {{if not .page}}hidden{{end}}>
+                <span id="library-status" role="status"></span>
+                {{with .page}}
+                <button type="button" id="filter-toggle" aria-expanded="false" aria-controls="library-filters" hidden>
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4"/></svg>
+                    Filters<span></span>
+                </button>
+                <div id="library-filters">
+                    <button type="button" id="clear-filters" hidden>Clear filters</button>
+                    <input name="site" placeholder="Site domain" aria-label="Site domain" value="{{.Site}}">
+                    <details id="site-picker" hidden>
+                        <summary class="filter-field" aria-label="Source site">
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+                            <span>{{if .Site}}{{.SiteLabel}}{{else}}All sites{{end}}</span>
+                        </summary>
+                        <div id="site-options"></div>
+                    </details>
+                    <label class="filter-field">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 9h4m10 0h4M3 15h4m10 0h4"/></svg>
+                        <select name="type" aria-label="Media type">
+                            <option value="">All types</option>
+                            <option value="video" {{if eq .Kind "video"}}selected{{end}}>Video</option>
+                            <option value="audio" {{if eq .Kind "audio"}}selected{{end}}>Audio</option>
+                            <option value="image" {{if eq .Kind "image"}}selected{{end}}>Image</option>
+                            <option value="gif" {{if eq .Kind "gif"}}selected{{end}}>GIF</option>
+                            <option value="gallery" {{if eq .Kind "gallery"}}selected{{end}}>Gallery</option>
+                        </select>
+                    </label>
+                    <label class="filter-field">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></svg>
+                        <select name="days" aria-label="Date saved">
+                            <option value="">Any time</option>
+                            <option value="1" {{if eq .Days "1"}}selected{{end}}>Last 24 hours</option>
+                            <option value="7" {{if eq .Days "7"}}selected{{end}}>Last 7 days</option>
+                            <option value="30" {{if eq .Days "30"}}selected{{end}}>Last 30 days</option>
+                            <option value="90" {{if eq .Days "90"}}selected{{end}}>Last 90 days</option>
+                            <option value="365" {{if eq .Days "365"}}selected{{end}}>Last year</option>
+                        </select>
+                    </label>
+                </div>
+                {{end}}
+                <input type="search" name="q" placeholder="Search" aria-label="Search downloads" value="{{.page.Query}}">
+                {{if .page}}<button type="submit">Search</button>{{end}}
+            </form>
             <p hidden id="library-error" role="status">Could not refresh downloads. Try searching again.</p>
             {{block "cards" .}}
             <div id="library-content">
