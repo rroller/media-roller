@@ -122,6 +122,11 @@ func readTool(ctx context.Context, limit int64, name string, args ...string) ([]
 	return data, cmd.Wait()
 }
 
+// Keep this projection in sync with sourceInfo, including sourceFormat for
+// direct files. Automatic caption catalogs alone can exceed the 8 MiB limit.
+const linkMetadata = "%(.{title,thumbnail,duration,is_live,width,height,filesize,filesize_approx," +
+	"available_at,vcodec,acodec,has_drm,ext,protocol,url,http_headers,formats,requested_formats})j"
+
 func inspectLink(ctx context.Context, req downloadRequest) (sourceInfo, error) {
 	var info sourceInfo
 	if err := req.validate(); err != nil {
@@ -135,7 +140,7 @@ func inspectLink(ctx context.Context, req downloadRequest) (sourceInfo, error) {
 	if err != nil {
 		return info, err
 	}
-	args := []string{"--ignore-config", "--no-cache-dir", "--no-playlist", "--playlist-items", "1", "--skip-download", "--dump-json"}
+	args := []string{"--ignore-config", "--no-cache-dir", "--no-playlist", "--playlist-items", "1", "--skip-download", "--print", linkMetadata}
 	args = append(args, req.sourceArgs(cookie, strings.TrimSpace(os.Getenv("MR_PROXY")))...)
 	data, err := readTool(ctx, 8<<20, "yt-dlp", append(args, "--", req.mediaURL)...)
 	if err != nil {
