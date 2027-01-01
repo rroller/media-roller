@@ -17,6 +17,7 @@ import (
 // The full yt-dlp result can include signed
 // URLs, authentication headers and cookies, and must never reach the browser.
 type sourceFormat struct {
+	ReadyAt  float64           `json:"available_at"`
 	Width    int               `json:"width"`
 	Height   int               `json:"height"`
 	Bytes    float64           `json:"filesize"`
