@@ -22,6 +22,7 @@ func main() {
 	router.Route("/", func(r chi.Router) {
 		router.Get("/", media.Index)
 		router.Get("/queue", media.QueueIndex)
+		router.Get("/watch", media.WatchIndex)
 		router.With(http.NewCrossOriginProtection().Handler).Post("/api/batch", media.Batch)
 		router.With(http.NewCrossOriginProtection().Handler).Post("/queue", media.QueueAction)
 		router.Get("/fetch", media.FetchMedia)

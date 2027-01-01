@@ -1,19 +1,20 @@
 (() => {
-    const dialog = document.querySelector('#watch-dialog');
-    if (!dialog?.showModal || !window.fetch || !window.AbortController) return;
-    const form = document.querySelector('#download-form');
-    const input = form.elements.url;
-    const open = document.querySelector('#watch-link');
-    const title = dialog.querySelector('#watch-title');
-    const stage = dialog.querySelector('#watch-stage');
-    const message = dialog.querySelector('#watch-message');
-    const tools = dialog.querySelector('#watch-tools');
-    const quality = dialog.querySelector('#watch-quality');
-    const speed = dialog.querySelector('#watch-speed');
-    const retry = dialog.querySelector('#watch-retry');
-    const save = dialog.querySelector('#watch-save');
+    const page = document.querySelector('#watch-page');
+    const source = page.querySelector('#watch-source');
+    const placeholder = page.querySelector('#watch-placeholder');
+    const share = page.querySelector('#watch-share');
+    const address = page.querySelector('#watch-address');
+    const feedback = page.querySelector('#watch-feedback');
+    let link, fields;
+    const title = page.querySelector('#watch-title');
+    const stage = page.querySelector('#watch-stage');
+    const message = page.querySelector('#watch-message');
+    const tools = page.querySelector('#watch-tools');
+    const quality = page.querySelector('#watch-quality');
+    const speed = page.querySelector('#watch-speed');
+    const retry = page.querySelector('#watch-retry');
+    const save = page.querySelector('#watch-save');
     let request, session, player;
-    open.hidden = false;
 
     function release(id) {
         fetch('/api/watch?id=' + encodeURIComponent(id), {method:'DELETE', keepalive:true}).catch(() => {});
@@ -38,7 +39,8 @@
 
     function failed(reason) {
         stop();
-        retry.hidden = message.hidden = false;
+        retry.textContent = 'Retry';
+        retry.hidden = placeholder.hidden = false;
         tools.hidden = true;
         message.textContent = reason || 'Unable to stream this video. Retry or download a copy.';
     }
@@ -70,7 +72,7 @@
         });
         video.src = '/stream?id=' + encodeURIComponent(session.id) + '&track=' + quality.value;
         stage.append(video);
-        message.hidden = true;
+        placeholder.hidden = true;
         tools.hidden = false;
         // When autoplay is blocked, leave the native play button available.
         if (!paused) video.play().catch(() => {});
@@ -80,14 +82,12 @@
         stop();
         title.textContent = 'Watch';
         message.textContent = 'Finding a playable stream…';
-        message.hidden = false;
+        placeholder.hidden = false;
         tools.hidden = retry.hidden = true;
-        save.disabled = form.querySelector('#button-submit').disabled;
-        if (!dialog.open) dialog.showModal();
         request = new AbortController();
         const {signal} = request;
         try {
-            const body = new URLSearchParams({url:input.value});
+            const body = new URLSearchParams({url:link});
             const response = await fetch('/api/watch', {method:'POST', body, signal});
             if (!response.ok) {
                 const reason = [400,422,503].includes(response.status) ? await response.text() : '';
@@ -98,6 +98,7 @@
             if (signal.aborted) return release(data.id);
             session = data;
             title.textContent = data.title;
+            document.title = data.title + ' · Media Roller';
             const probe = document.createElement('video');
             const tracks = data.tracks.map((t, i) => ({...t, i})).filter(t => probe.canPlayType(t.type));
             if (!tracks.length) return failed('Your browser can’t play these formats. Try downloading a copy.');
@@ -110,10 +111,10 @@
                 }
                 quality.add(new Option(label, String(t.i)));
             }
-            const limit = form.elements.quality;
-            if (!limit.disabled && limit.value) {
+            const limit = fields.get('quality');
+            if (limit) {
                 const known = tracks.filter(t => t.quality);
-                const best = known.find(t => t.quality <= Number(limit.value)) || known.at(-1);
+                const best = known.find(t => t.quality <= Number(limit)) || known.at(-1);
                 if (best) quality.value = String(best.i);
             }
             quality.hidden = tracks.length === 1;
@@ -123,16 +124,55 @@
         }
     }
 
-    open.addEventListener('click', () => {
-        if (!input.disabled && input.reportValidity()) start();
-    });
-    retry.addEventListener('click', start);
-    dialog.querySelector('#watch-close').addEventListener('click', () => dialog.close());
-    dialog.addEventListener('close', stop);
-    window.addEventListener('pagehide', () => {
+    function loadLink() {
         stop();
-        dialog.close();
+        fields = new URLSearchParams(location.hash.slice(1));
+        link = fields.get('url');
+        feedback.textContent = '';
+        address.hidden = tools.hidden = retry.hidden = true;
+        placeholder.hidden = false;
+        document.title = 'Watch · Media Roller';
+        const info = page.querySelector('#watch-info');
+        const home = page.querySelector('#watch-home');
+        info.hidden = true;
+        home.hidden = false;
+        let url;
+        try {
+            url = new URL(link);
+        } catch {
+            message.textContent = 'Open a video from the home page to start watching.';
+            return;
+        }
+        if (!['https:', 'http:'].includes(url.protocol)) {
+            message.textContent = 'Use an HTTP or HTTPS video link.';
+            return;
+        }
+        if (url.username || url.password) {
+            message.textContent = 'Use a video link without a username or password.';
+            return;
+        }
+        info.hidden = false;
+        home.hidden = true;
+        title.textContent = 'Watch';
+        source.textContent = url.hostname;
+        let localClick = false;
+        try {
+            localClick = sessionStorage.getItem('watch-click') === location.hash;
+            sessionStorage.removeItem('watch-click');
+        } catch {}
+        if (localClick) return start();
+        // Shared links require a tap before making requests to a third party.
+        message.textContent = 'Video from ' + url.hostname;
+        retry.textContent = 'Play';
+        retry.hidden = false;
+    }
+
+    retry.addEventListener('click', start);
+    window.addEventListener('pagehide', stop);
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) loadLink();
     });
+    window.addEventListener('hashchange', loadLink);
     quality.addEventListener('change', () => play(player.currentTime, player.paused));
     speed.addEventListener('change', () => { player.playbackRate = Number(speed.value); });
     tools.querySelectorAll('[data-skip]').forEach(button => {
@@ -142,7 +182,36 @@
         });
     });
     save.addEventListener('click', () => {
-        dialog.close();
-        form.requestSubmit();
+        const params = new URLSearchParams({url:link});
+        for (const key of ['preset', 'quality', 'start', 'duration']) {
+            if (fields.has(key)) params.set(key, fields.get(key));
+        }
+        location.assign('/fetch?' + params);
     });
+
+    function showAddress() {
+        address.value = location.href;
+        address.hidden = false;
+        address.focus();
+        address.select();
+        feedback.textContent = 'Select and copy this link.';
+    }
+    page.querySelector('#watch-copy').addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(location.href);
+            feedback.textContent = 'Link copied';
+            address.hidden = true;
+        } catch {
+            showAddress();
+        }
+    });
+    share.hidden = !navigator.share;
+    share.addEventListener('click', async () => {
+        try {
+            await navigator.share({title:document.title, url:location.href});
+        } catch (error) {
+            if (error.name !== 'AbortError') showAddress();
+        }
+    });
+    loadLink();
 })();
