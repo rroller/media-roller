@@ -156,7 +156,7 @@ func StartWatch(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	info, err := inspectLink(ctx, req)
 	if err != nil {
-		http.Error(w, "Unable to find a playable video at this link.", http.StatusUnprocessableEntity)
+		http.Error(w, lookupMessage(err, "Unable to find a playable video at this link."), http.StatusUnprocessableEntity)
 		return
 	}
 	s := &watchSession{Title: info.Title, Tracks: watchTracks(info)}

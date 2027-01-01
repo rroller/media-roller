@@ -104,3 +104,32 @@ func TestLinkMetadataOmitsLargeCaptionCatalog(t *testing.T) {
 		t.Fatal("missing playback metadata")
 	}
 }
+
+func TestTikTokRegionFailure(t *testing.T) {
+	stubDownloader(t)
+	writeTestTool(t, "yt-dlp", `#!/bin/sh
+echo "ERROR: [$SITE] 123: Video not available, status code $CODE; secret-token" >&2
+exit 1
+`)
+	t.Setenv("SITE", "TikTok")
+	t.Setenv("CODE", "10231")
+	values := url.Values{"url": {"https://www.tiktok.com/@example/video/123"}}
+	r := httptest.NewRequest("POST", "/api/watch", strings.NewReader(values.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	watch := httptest.NewRecorder()
+	StartWatch(watch, r)
+	for _, w := range []*httptest.ResponseRecorder{previewPost(values), watch} {
+		if w.Code != 422 || strings.TrimSpace(w.Body.String()) != tikTokRegionMessage {
+			t.Fatalf("unexpected response: %d %s", w.Code, w.Body)
+		}
+	}
+	t.Setenv("CODE", "102310")
+	if w := previewPost(values); strings.Contains(w.Body.String(), "TikTok") || strings.Contains(w.Body.String(), "secret-token") {
+		t.Fatal("misidentified another status or exposed diagnostics")
+	}
+	t.Setenv("CODE", "10231")
+	t.Setenv("SITE", "example")
+	if w := previewPost(values); strings.Contains(w.Body.String(), "TikTok") || strings.Contains(w.Body.String(), "secret-token") {
+		t.Fatal("misidentified another site or exposed diagnostics")
+	}
+}

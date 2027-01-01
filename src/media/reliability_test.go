@@ -112,6 +112,7 @@ echo "ERROR: $TEST_DIAGNOSTIC test-secret" >&2
 exit 1
 `)
 	for diagnostic, want := range map[string]string{
+		"[TikTok] 123: Video not available, status code 10231;":         "server’s region (10231)",
 		"Unsupported URL: https://i.redd.it/example.jpg":                "No supported video",
 		"ERROR: Sign in to confirm":                                     "requires sign-in",
 		"HTTP Error 403":                                                "denied access",

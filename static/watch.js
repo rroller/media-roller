@@ -14,6 +14,7 @@
     const speed = page.querySelector('#watch-speed');
     const retry = page.querySelector('#watch-retry');
     const save = page.querySelector('#watch-save');
+    const tiktok = page.querySelector('#watch-tiktok');
     let request, session, player;
 
     function release(id) {
@@ -39,6 +40,11 @@
 
     function failed(reason) {
         stop();
+        const url = new URL(link);
+        if (url.protocol === 'https:' && (url.hostname === 'tiktok.com' || url.hostname.endsWith('.tiktok.com'))) {
+            tiktok.href = url.href;
+            tiktok.hidden = false;
+        }
         retry.textContent = 'Retry';
         retry.hidden = placeholder.hidden = false;
         tools.hidden = true;
@@ -83,7 +89,7 @@
         title.textContent = 'Watch';
         message.textContent = 'Finding a playable stream…';
         placeholder.hidden = false;
-        tools.hidden = retry.hidden = true;
+        tools.hidden = retry.hidden = tiktok.hidden = true;
         request = new AbortController();
         const {signal} = request;
         try {
@@ -129,7 +135,7 @@
         fields = new URLSearchParams(location.hash.slice(1));
         link = fields.get('url');
         feedback.textContent = '';
-        address.hidden = tools.hidden = retry.hidden = true;
+        address.hidden = tools.hidden = retry.hidden = tiktok.hidden = true;
         placeholder.hidden = false;
         document.title = 'Watch · Media Roller';
         const info = page.querySelector('#watch-info');

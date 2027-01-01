@@ -1,6 +1,10 @@
 package media
 
-import "strings"
+import (
+	"errors"
+	"regexp"
+	"strings"
+)
 
 type diagnosticTail []byte
 
@@ -18,9 +22,25 @@ func (tail *diagnosticTail) Write(p []byte) (int, error) {
 	return n, nil
 }
 
+// TikTok reports cross_border_violation as 10231. Match the extractor
+// and code together and never pass raw downloader output to the browser.
+var tikTokRegion = regexp.MustCompile(`(?i)\[tiktok\][^\n]*video not available, status code 10231\b`)
+var errTikTokRegion = errors.New("TikTok region restriction")
+
+const tikTokRegionMessage = "TikTok restricts this video in the server’s region (10231)."
+
+func lookupMessage(err error, fallback string) string {
+	if errors.Is(err, errTikTokRegion) {
+		return tikTokRegionMessage
+	}
+	return fallback
+}
+
 func downloadFailure(diagnostics diagnosticTail, authenticatedProxy bool) string {
 	text := strings.ToLower(string(diagnostics))
 	switch {
+	case tikTokRegion.Match(diagnostics):
+		return tikTokRegionMessage
 	case strings.Contains(text, "unsupported url"), strings.Contains(text, "no video formats found"), strings.Contains(text, "no video could be found"):
 		return "No supported video or image was found. Try a direct media link."
 	case strings.Contains(text, "requested format is not available"):

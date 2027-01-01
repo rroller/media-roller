@@ -106,6 +106,10 @@ func readTool(ctx context.Context, limit int64, name string, args ...string) ([]
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := mediaCommand(ctx, name, args...)
+	var diagnostics diagnosticTail
+	if name == "yt-dlp" {
+		cmd.Stderr = &diagnostics
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -119,7 +123,11 @@ func readTool(ctx context.Context, limit int64, name string, args ...string) ([]
 		_ = cmd.Wait()
 		return nil, errors.New("unable to read bounded result")
 	}
-	return data, cmd.Wait()
+	err = cmd.Wait()
+	if err != nil && tikTokRegion.Match(diagnostics) {
+		return nil, errTikTokRegion
+	}
+	return data, err
 }
 
 // Keep this projection in sync with sourceInfo, including sourceFormat for
@@ -195,7 +203,7 @@ func Preview(w http.ResponseWriter, r *http.Request) {
 	defer limits.slots.Release(1)
 	info, err := inspectLink(ctx, req)
 	if err != nil {
-		http.Error(w, "Preview unavailable. You can still try downloading this link.", http.StatusUnprocessableEntity)
+		http.Error(w, lookupMessage(err, "Preview unavailable. You can still try downloading this link."), http.StatusUnprocessableEntity)
 		return
 	}
 	result := info.summary()
