@@ -127,7 +127,17 @@ and manual format overrides have their own selection rules.
 
 ## Watch without saving
 
-Paste one video link and choose **Watch**. Media Roller relays playback to
+Paste one video link and choose **Watch** to open its player page.
+Choose **Copy link** or use **Share** on supported devices. The recipient
+needs access to the same Media Roller server. They can tap **Play** to
+start their own session even after you close yours.
+
+The page address includes the original link after `#`, so share only
+links you would send directly. This keeps the source out of the initial
+page request. The address contains no temporary player ID or server cookies.
+The original link must still work when the recipient opens it.
+
+Media Roller relays playback to
 your browser without creating a library file or queue job. Use the native
 player for playback, seeking and fullscreen. Skip 10 seconds in either
 direction, change speed, or switch between playable qualities. Some phones
@@ -145,7 +155,7 @@ Link lookup uses the server's normal cookies and proxy settings. The relay
 uses temporary in-memory references and does not forward browser cookies.
 Direct relay connections exclude private network addresses. If you set
 `MR_PROXY`, enforce network restrictions at the proxy as it resolves
-hostnames. Closing the player cancels the stream. Sessions expire after
+hostnames. Leaving the page cancels the stream. Sessions expire after
 four hours, and source links can expire sooner. Reopen Watch to refresh.
 Up to 32 sessions and 12 simultaneous relay requests are supported.
 
