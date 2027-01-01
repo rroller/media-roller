@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <title>Media Roller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="/static/css/style.css?v=10">
-    <script defer src="/static/progress.js?v=4"></script>
+    <link rel="stylesheet" href="/static/css/style.css?v=12">
+    <script defer src="/static/progress.js?v=5"></script>
     <script defer src="/static/preview.js?v=2"></script>
     <script defer src="/static/watch-link.js"></script>
     {{if queueEnabled}}<script defer src="/static/batch.js"></script>{{end}}
@@ -70,7 +70,7 @@
         {{if or .cards .page.Query .page.Previous}}
         <section class="media-library" aria-labelledby="downloads-heading">
             <div class="library-heading">
-                <h2 id="downloads-heading">Downloads</h2>
+                <h2 id="downloads-heading"><span id="library-status" role="status"></span><span>Downloads</span></h2>
                 <form id="library-search" action="/" method="GET" {{if not .page}}hidden{{end}}>
                     <input type="search" name="q" placeholder="Search" aria-label="Search downloads" value="{{.page.Query}}">
                 </form>
