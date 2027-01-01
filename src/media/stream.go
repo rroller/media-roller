@@ -127,6 +127,13 @@ func Stream(w http.ResponseWriter, r *http.Request) {
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()
 	track := s.Tracks[index]
+	if q.Has("audio") {
+		if q.Get("audio") != "1" || track.audio == nil || q.Has("part") {
+			http.NotFound(w, r)
+			return
+		}
+		track = track.audio
+	}
 	// Wait before any upstream request, including Safari's initial range
 	// probe and HLS playlist fetches. Seeks after this time are immediate.
 	if delay := time.Until(track.readyAt); delay > 0 {
@@ -172,7 +179,11 @@ func Stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mime, _, _ := strings.Cut(strings.ToLower(resp.Header.Get("Content-Type")), ";")
-	media := strings.HasPrefix(mime, "video/") || mime == "application/octet-stream" || mime == "binary/octet-stream" || mime == "application/mp4"
+	binary := mime == "application/octet-stream" || mime == "binary/octet-stream" || mime == "application/mp4"
+	media := binary || strings.HasPrefix(mime, "video/")
+	if kind == "audio/mp4" {
+		media = binary || mime == "audio/mp4" || mime == "audio/x-m4a"
+	}
 	if (resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent) || !media {
 		http.Error(w, "Source unavailable", http.StatusBadGateway)
 		return

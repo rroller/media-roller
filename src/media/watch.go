@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,13 +17,16 @@ import (
 // A watch session contains only short-lived source references, never media.
 // Clients can choose a track by index but cannot supply a relay destination.
 type watchTrack struct {
-	source   sourceFormat
-	readyAt  time.Time
-	Quality  int    `json:"quality"`
-	Type     string `json:"type"`
-	mu       sync.Mutex
-	playlist []byte
-	segments []string
+	source     sourceFormat
+	audio      *watchTrack
+	VideoCodec string `json:"videoCodec,omitempty"`
+	AudioCodec string `json:"audioCodec,omitempty"`
+	readyAt    time.Time
+	Quality    int    `json:"quality"`
+	Type       string `json:"type"`
+	mu         sync.Mutex
+	playlist   []byte
+	segments   []string
 }
 
 type watchSession struct {
@@ -51,6 +55,20 @@ func availableAt(timestamp float64) time.Time {
 	return time.Unix(int64(sec), int64(fraction*float64(time.Second)))
 }
 
+func readyTime(f sourceFormat, info sourceInfo) time.Time {
+	if f.ReadyAt == 0 {
+		return availableAt(info.ReadyAt)
+	}
+	return availableAt(f.ReadyAt)
+}
+
+func directTrack(f sourceFormat) bool {
+	return !bool(f.DRM) && (f.Protocol == "https" || f.Protocol == "http") && validStreamURL(f.URL)
+}
+
+// Only expose known codec identifiers, never private URLs or headers.
+var indexedVideo = regexp.MustCompile(`^(avc1\.[a-fA-F0-9]{6}|av01\.[0-9]\.[0-9]{2}[MH]\.[0-9]{2})$`)
+
 func watchTracks(info sourceInfo) []*watchTrack {
 	if info.Live || bool(info.DRM) {
 		return nil
@@ -61,9 +79,17 @@ func watchTracks(info sourceInfo) []*watchTrack {
 		formats = []sourceFormat{info.sourceFormat}
 	}
 	hasAudio := false
+	var audio *watchTrack
+	// yt-dlp sorts preferred formats last, including the original language.
 	for _, f := range formats {
 		if f.Audio != "" && f.Audio != "none" {
 			hasAudio = true
+		}
+		if f.Video == "none" && f.Audio == "mp4a.40.2" && (f.Ext == "m4a" || f.Ext == "mp4") && directTrack(f) && time.Until(readyTime(f, info)) <= time.Minute {
+			if f.Headers == nil {
+				f.Headers = info.Headers
+			}
+			audio = &watchTrack{source: f, readyAt: readyTime(f, info), Type: "audio/mp4"}
 		}
 	}
 	// yt-dlp orders formats worst to best. Keep the best of each kind
@@ -91,10 +117,7 @@ func watchTracks(info sourceInfo) []*watchTrack {
 		if kind == "" {
 			continue
 		}
-		readyAt := availableAt(f.ReadyAt)
-		if f.ReadyAt == 0 {
-			readyAt = availableAt(info.ReadyAt)
-		}
+		readyAt := readyTime(f, info)
 		// Watch is for on-demand media. Do not tie up relay slots for
 		// scheduled streams or unreasonable timestamps.
 		if time.Until(readyAt) > time.Minute {
@@ -112,6 +135,35 @@ func watchTracks(info sourceInfo) []*watchTrack {
 		tracks = append(tracks, &watchTrack{source: f, readyAt: readyAt, Quality: quality, Type: kind})
 		if len(tracks) >= 32 {
 			break
+		}
+	}
+	if audio == nil {
+		return tracks
+	}
+	// Keep combined streams first. Add split MP4 resolutions only when
+	// there's a compatible audio track. Prefer H.264 for broad device support.
+	for _, codec := range []string{"avc1.", "av01."} {
+		for _, f := range slices.Backward(formats) {
+			if len(tracks) >= 32 {
+				return tracks
+			}
+			if f.Ext != "mp4" || f.Audio != "none" || !strings.HasPrefix(f.Video, codec) || !indexedVideo.MatchString(f.Video) || !directTrack(f) {
+				continue
+			}
+			quality := f.resolution()
+			key := "video/mp4" + strconv.Itoa(quality)
+			readyAt := readyTime(f, info)
+			if seen[key] || quality <= 0 || quality > 8640 || time.Until(readyAt) > time.Minute {
+				continue
+			}
+			seen[key] = true
+			if f.Headers == nil {
+				f.Headers = info.Headers
+			}
+			tracks = append(tracks, &watchTrack{
+				source: f, audio: audio, readyAt: readyAt, Quality: quality, Type: "video/mp4",
+				VideoCodec: f.Video, AudioCodec: audio.source.Audio,
+			})
 		}
 	}
 	return tracks

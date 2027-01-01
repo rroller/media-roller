@@ -4,8 +4,9 @@
     <meta charset="utf-8">
     <title>Watch · Media Roller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="/static/css/style.css?v=10">
-    <script defer src="/static/watch.js?v=2"></script>
+    <link rel="stylesheet" href="/static/css/style.css?v=11">
+    <script defer src="/static/watch-mp4.js"></script>
+    <script defer src="/static/watch.js?v=4"></script>
 </head>
 <body class="home">
 {{template "masthead.html" "watch"}}
@@ -25,7 +26,9 @@
             <option value="1" selected>1×</option><option value="1.25">1.25×</option>
             <option value="1.5">1.5×</option><option value="2">2×</option>
         </select>
-        <select id="watch-quality" aria-label="Streaming quality"></select>
+        <label class="watch-resolution">Quality
+            <select id="watch-quality" aria-label="Streaming quality"></select>
+        </label>
     </div>
     <section id="watch-info" hidden aria-labelledby="watch-title">
         <h1 id="watch-title">Watch</h1>
