@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 // Clients can choose a track by index but cannot supply a relay destination.
 type watchTrack struct {
 	source   sourceFormat
+	readyAt  time.Time
 	Quality  int    `json:"quality"`
 	Type     string `json:"type"`
 	mu       sync.Mutex
@@ -38,6 +40,16 @@ var watches = struct {
 }{active: make(map[string]*watchSession)}
 
 const hlsType = "application/vnd.apple.mpegurl"
+
+// yt-dlp can report fractional Unix seconds. A signed URL may reject
+// requests made before this instant, even if extraction already succeeded.
+func availableAt(timestamp float64) time.Time {
+	if timestamp <= 0 {
+		return time.Time{}
+	}
+	sec, fraction := math.Modf(timestamp)
+	return time.Unix(int64(sec), int64(fraction*float64(time.Second)))
+}
 
 func watchTracks(info sourceInfo) []*watchTrack {
 	if info.Live || bool(info.DRM) {
@@ -79,6 +91,15 @@ func watchTracks(info sourceInfo) []*watchTrack {
 		if kind == "" {
 			continue
 		}
+		readyAt := availableAt(f.ReadyAt)
+		if f.ReadyAt == 0 {
+			readyAt = availableAt(info.ReadyAt)
+		}
+		// Watch is for on-demand media. Do not tie up relay slots for
+		// scheduled streams or unreasonable timestamps.
+		if time.Until(readyAt) > time.Minute {
+			continue
+		}
 		quality := f.resolution()
 		key := kind + strconv.Itoa(quality)
 		if seen[key] {
@@ -88,7 +109,7 @@ func watchTracks(info sourceInfo) []*watchTrack {
 		if f.Headers == nil {
 			f.Headers = info.Headers
 		}
-		tracks = append(tracks, &watchTrack{source: f, Quality: quality, Type: kind})
+		tracks = append(tracks, &watchTrack{source: f, readyAt: readyAt, Quality: quality, Type: kind})
 		if len(tracks) >= 32 {
 			break
 		}

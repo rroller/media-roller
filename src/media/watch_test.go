@@ -3,6 +3,8 @@ package media
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -195,4 +198,59 @@ func TestWatchCloseCancelsFetch(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("upstream fetch still running")
 	}
+}
+
+type watchTransport func(*http.Request) (*http.Response, error)
+
+func (f watchTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestWatchAvailability(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		var info sourceInfo
+		data := fmt.Sprintf(`{"formats":[{"url":"https://media.example/clip.mp4","protocol":"https","ext":"mp4","available_at":%d.5}]}`, start.Unix()+5)
+		if err := json.Unmarshal([]byte(data), &info); err != nil {
+			t.Fatal(err)
+		}
+		s := &watchSession{Tracks: watchTracks(info)}
+		if len(s.Tracks) != 1 || !storeWatch(s) {
+			t.Fatal("missing watch session")
+		}
+		defer closeWatch(s.ID)
+		path := "/stream?id=" + s.ID + "&track=0"
+		old := streamClient
+		defer func() { streamClient = old }()
+		requests := 0
+		streamClient = &http.Client{Transport: watchTransport(func(r *http.Request) (*http.Response, error) {
+			requests++
+			if time.Since(start) < 5500*time.Millisecond {
+				t.Error("upstream request before available_at")
+			}
+			return &http.Response{StatusCode: 206, Header: http.Header{"Content-Type": {"video/mp4"}}, Body: io.NopCloser(strings.NewReader("ok"))}, nil
+		})}
+
+		// Abandon a request during the wait without contacting the source.
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		Stream(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
+		if requests != 0 || time.Since(start) != time.Second {
+			t.Fatal("did not cancel the wait")
+		}
+
+		for _, br := range []string{"bytes=0-1", "bytes=200-"} {
+			if w := relay(http.MethodGet, path, br); w.Code != 206 || w.Body.String() != "ok" {
+				t.Fatalf("failed to relay %s: %d", br, w.Code)
+			}
+			if time.Since(start) != 5500*time.Millisecond {
+				t.Fatal("incorrect availability delay or repeated wait on seek")
+			}
+		}
+		info.Formats[0].ReadyAt = 0
+		info.ReadyAt = float64(start.Add(time.Hour).Unix())
+		if len(watchTracks(info)) != 0 {
+			t.Fatal("accepted a far-future source")
+		}
+	})
 }

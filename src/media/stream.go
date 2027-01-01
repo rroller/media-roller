@@ -127,6 +127,15 @@ func Stream(w http.ResponseWriter, r *http.Request) {
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()
 	track := s.Tracks[index]
+	// Wait before any upstream request, including Safari's initial range
+	// probe and HLS playlist fetches. Seeks after this time are immediate.
+	if delay := time.Until(track.readyAt); delay > 0 {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+	}
 	target, kind := track.source.URL, track.Type
 	if kind == hlsType {
 		if !q.Has("part") {
