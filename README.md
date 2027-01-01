@@ -125,9 +125,9 @@ default source selection.
 Use this with Auto, Original, iPhone or Messaging. MP3, GIF, Data saver
 and manual format overrides have their own selection rules.
 
-## Watch without saving
+## Stream without saving
 
-Paste one video link and choose **Watch** to open its player page.
+Paste one video link and choose **Stream** to open its player page.
 Choose **Copy link** or use **Share** on supported devices. The recipient
 needs access to the same Media Roller server. They can tap **Play** to
 start their own session even after you close yours.
@@ -143,11 +143,11 @@ current quality even if only one stream is available. The initial choice
 uses the main form's quality preference. **Download** still uses the preset
 and quality from the main form.
 
-Watch streams through Media Roller without creating a library file or queue
+Playback runs through Media Roller without creating a library file or queue
 job. You can seek, skip 10 seconds in either direction and use fullscreen.
 Some phones require a tap on Play.
 
-Watch supports browser-compatible MP4 and WebM files and, in browsers with
+The player supports browser-compatible MP4 and WebM files and, in browsers with
 native HLS support such as Safari, simple unencrypted on-demand HLS streams.
 For sources such as YouTube that offer higher resolutions with separate
 audio, compatible browsers can play indexed, fragmented MP4 video (H.264
@@ -164,7 +164,7 @@ uses temporary in-memory references and does not forward browser cookies.
 Direct relay connections exclude private network addresses. If you set
 `MR_PROXY`, enforce network restrictions at the proxy as it resolves
 hostnames. Leaving the page cancels the stream. Sessions expire after
-four hours, and source links can expire sooner. Reopen Watch to refresh.
+four hours, and source links can expire sooner. Reopen Stream to refresh.
 Up to 32 sessions and 12 simultaneous relay requests are supported.
 
 ## Batch downloads
@@ -187,8 +187,15 @@ The library shows 12 downloads per page, ordered by the most recently
 modified download folders. Use **Previous** and **Next** to browse, or search
 by title, site or file type across all pages. **Searching…** appears as you
 type and the previous results stay visible until the new results arrive.
-Press Enter to search immediately. Play video or audio inline,
-open the source site, or download a saved file.
+Press Enter to search immediately.
+
+Combine a search with **All sites**, **All types** and **Any time** to narrow
+the results by source, media type and when you saved the download. On small
+screens, tap **Filters** to reveal these controls. The site list loads only
+when you open it. **Clear filters** keeps your search text. The address bar
+and page links preserve the current search and filters.
+
+Play video or audio inline, open the source site, or download a saved file.
 Deleting a gallery or playlist removes every file in that download.
 
 The server sends the form before reading the download drive. The first

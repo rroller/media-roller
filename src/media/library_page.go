@@ -18,6 +18,7 @@ import (
 const libraryPageSize = 12
 
 type libraryPage struct {
+	libraryFilters
 	Cards                 []libraryCard
 	Query, Previous, Next string
 	Number                int
@@ -139,14 +140,16 @@ func browseLibrary(ctx context.Context, params url.Values) (libraryPage, error) 
 	if err != nil || number < 1 || number > (len(entries)+libraryPageSize-1)/libraryPageSize {
 		number = 1
 	}
-	page := libraryPage{Number: number, Query: strings.TrimSpace(params.Get("q"))}
+	page := libraryPage{Number: number, Query: strings.TrimSpace(params.Get("q")), libraryFilters: parseLibraryFilters(params)}
 	link := func(n int) string {
 		values := url.Values{}
 		if n > 1 {
 			values.Set("page", strconv.Itoa(n))
 		}
-		if page.Query != "" {
-			values.Set("q", page.Query)
+		for key, value := range map[string]string{"q": page.Query, "site": page.Site, "type": page.Kind, "days": page.Days} {
+			if value != "" {
+				values.Set(key, value)
+			}
 		}
 		return (&url.URL{Path: "/", RawQuery: values.Encode()}).String()
 	}
@@ -161,7 +164,7 @@ func browseLibrary(ctx context.Context, params url.Values) (libraryPage, error) 
 			return libraryPage{}, err
 		}
 		entry.once.Do(func() { entry.load(&scratch) })
-		if entry.card == nil || !strings.Contains(entry.search, query) {
+		if entry.card == nil || !strings.Contains(entry.search, query) || !page.matches(entry.card) {
 			continue
 		}
 		if skip > 0 {

@@ -93,7 +93,7 @@
 
     async function start() {
         stop();
-        title.textContent = 'Watch';
+        title.textContent = 'Stream';
         feedback.textContent = '';
         message.textContent = 'Finding a playable stream…';
         placeholder.hidden = false;
@@ -146,7 +146,7 @@
         feedback.textContent = '';
         address.hidden = tools.hidden = retry.hidden = true;
         placeholder.hidden = false;
-        document.title = 'Watch · Media Roller';
+        document.title = 'Stream · Media Roller';
         const info = page.querySelector('#watch-info');
         const home = page.querySelector('#watch-home');
         info.hidden = true;
@@ -168,7 +168,7 @@
         }
         info.hidden = false;
         home.hidden = true;
-        title.textContent = 'Watch';
+        title.textContent = 'Stream';
         source.textContent = url.hostname;
         let localClick = false;
         try {
