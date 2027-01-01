@@ -254,3 +254,65 @@ func TestWatchAvailability(t *testing.T) {
 		}
 	})
 }
+
+func TestWatchQualityWithSeparateAudio(t *testing.T) {
+	audio := sourceFormat{URL: "http://media.example/audio?token=private", Ext: "m4a", Protocol: "http", Video: "none", Audio: "mp4a.40.2", Headers: map[string]string{"User-Agent": "audio-client"}}
+	video := sourceFormat{URL: "http://media.example/video?token=private", Ext: "mp4", Protocol: "http", Video: "avc1.640028", Audio: "none", Height: 1080, Width: 1920}
+	combined := video
+	combined.Audio, combined.Height = audio.Audio, 360
+	lower := video
+	lower.Height = 360
+	alternate := audio
+	alternate.URL = "http://media.example/alternate"
+	av1 := video
+	av1.Video = "av01.0.08M.08"
+	info := sourceInfo{Formats: []sourceFormat{alternate, audio, combined, lower, video, av1}}
+	tracks := watchTracks(info)
+	if len(tracks) != 2 || tracks[0].Quality != 360 || tracks[0].audio != nil || tracks[1].Quality != 1080 || tracks[1].VideoCodec != video.Video || tracks[1].AudioCodec != audio.Audio {
+		t.Fatal("expected one combined 360p track and one paired H.264 1080p track")
+	}
+	body, err := json.Marshal(tracks)
+	if err != nil || strings.Contains(string(body), "private") || strings.Contains(string(body), "media.example") || strings.Contains(string(body), "audio-client") {
+		t.Fatal("leaked track details")
+	}
+	testSource(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/audio" || r.URL.Query().Get("token") != "private" || r.UserAgent() != "audio-client" || r.Header.Get("Cookie") != "" {
+			t.Error("wrong audio source or request headers")
+		}
+		w.Header().Set("Content-Type", "audio/mp4")
+		http.ServeContent(w, r, "audio.m4a", time.Time{}, strings.NewReader("0123456789"))
+	})
+	s := &watchSession{Tracks: tracks}
+	if !storeWatch(s) {
+		t.Fatal("cannot start session")
+	}
+	defer closeWatch(s.ID)
+	path := "/stream?id=" + s.ID
+	w := relay(http.MethodGet, path+"&track=1&audio=1", "bytes=3-6")
+	if w.Code != 206 || w.Header().Get("Content-Type") != "audio/mp4" || w.Body.String() != "3456" {
+		t.Fatalf("unexpected audio response: %d %s", w.Code, w.Body)
+	}
+	for _, query := range []string{"&track=0&audio=1", "&track=1&audio=2", "&track=1&audio=1&part=0"} {
+		if relay(http.MethodGet, path+query, "").Code != 404 {
+			t.Fatalf("accepted %q", query)
+		}
+	}
+}
+
+func TestWatchRejectsUnusableAudio(t *testing.T) {
+	video := sourceFormat{URL: "https://media.example/video", Ext: "mp4", Protocol: "https", Video: "avc1.640028", Audio: "none", Height: 720}
+	audio := sourceFormat{URL: "https://media.example/audio", Ext: "m4a", Protocol: "https", Video: "none", Audio: "mp4a.40.2"}
+	for _, change := range []func(*sourceFormat){
+		func(f *sourceFormat) { f.DRM = true },
+		func(f *sourceFormat) { f.URL = "http://127.0.0.1/private" },
+		func(f *sourceFormat) { f.Audio = "opus" },
+		func(f *sourceFormat) { f.Protocol = "m3u8_native" },
+		func(f *sourceFormat) { f.ReadyAt = float64(time.Now().Add(time.Hour).Unix()) },
+	} {
+		invalid := audio
+		change(&invalid)
+		if len(watchTracks(sourceInfo{Formats: []sourceFormat{video, invalid}})) != 0 {
+			t.Fatal("paired unusable audio or exposed silent video")
+		}
+	}
+}

@@ -457,3 +457,15 @@ body { background-color: #43464a; }
     #watch-actions .icon { display: none; }
     #watch-tools select { padding-inline: .15rem; }
 }
+.watch-resolution {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    font-size: .88rem;
+    color: var(--muted);
+}
+#watch-quality:disabled { opacity: 1; cursor: default; }
+@media (max-width: 480px) {
+    .watch-resolution { flex-direction: column; gap: 0; font-size: .72rem; }
+    #watch-tools { align-items: flex-end; }
+}

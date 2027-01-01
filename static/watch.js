@@ -14,13 +14,15 @@
     const speed = page.querySelector('#watch-speed');
     const retry = page.querySelector('#watch-retry');
     const save = page.querySelector('#watch-save');
-    let request, session, player;
+    let request, session, player, detach;
 
     function release(id) {
         fetch('/api/watch?id=' + encodeURIComponent(id), {method:'DELETE', keepalive:true}).catch(() => {});
     }
 
     function unload() {
+        detach?.();
+        detach = null;
         if (!player) return;
         const old = player;
         player = null;
@@ -61,16 +63,27 @@
             if (position) video.currentTime = Math.min(position, video.duration);
             video.playbackRate = Number(speed.value);
         });
-        video.addEventListener('error', () => {
+        const selected = quality.selectedOptions[0];
+        function fallback() {
             if (video !== player) return;
             // A browser can claim support for a container but reject its codec.
-            quality.selectedOptions[0].disabled = true;
-            const fallback = [...quality.options].find(option => !option.disabled);
-            if (!fallback) return failed();
-            quality.value = fallback.value;
-            play(video.currentTime || position, paused);
-        });
-        video.src = '/stream?id=' + encodeURIComponent(session.id) + '&track=' + quality.value;
+            selected.disabled = true;
+            const remaining = [...quality.options].filter(option => !option.disabled);
+            const next = remaining.find(option => !session.tracks[option.value].audioCodec) || remaining[0];
+            if (!next) return failed();
+            feedback.textContent = selected.text + ' unavailable. Trying ' + next.text + '.';
+            quality.value = next.value;
+            quality.disabled = remaining.length === 1;
+            play(video.currentTime || position, video.readyState ? video.paused : paused);
+        }
+        video.addEventListener('error', fallback);
+        const url = '/stream?id=' + encodeURIComponent(session.id) + '&track=' + quality.value;
+        const track = session.tracks[quality.value];
+        if (track.audioCodec) {
+            detach = watchMP4.attach(video, url, track, position, fallback);
+        } else {
+            video.src = url;
+        }
         stage.append(video);
         placeholder.hidden = true;
         tools.hidden = false;
@@ -81,6 +94,7 @@
     async function start() {
         stop();
         title.textContent = 'Watch';
+        feedback.textContent = '';
         message.textContent = 'Finding a playable stream…';
         placeholder.hidden = false;
         tools.hidden = retry.hidden = true;
@@ -100,7 +114,8 @@
             title.textContent = data.title;
             document.title = data.title + ' · Media Roller';
             const probe = document.createElement('video');
-            const tracks = data.tracks.map((t, i) => ({...t, i})).filter(t => probe.canPlayType(t.type));
+            const tracks = data.tracks.map((t, i) => ({...t, i})).filter(t =>
+                t.audioCodec ? typeof watchMP4 !== 'undefined' && watchMP4.supported(t) : probe.canPlayType(t.type));
             if (!tracks.length) return failed('Your browser can’t play these formats. Try downloading a copy.');
             tracks.sort((a, b) => b.quality - a.quality);
             quality.replaceChildren();
@@ -117,7 +132,7 @@
                 const best = known.find(t => t.quality <= Number(limit)) || known.at(-1);
                 if (best) quality.value = String(best.i);
             }
-            quality.hidden = tracks.length === 1;
+            quality.disabled = tracks.length === 1;
             play();
         } catch {
             if (!signal.aborted) failed();
@@ -173,7 +188,10 @@
         if (event.persisted) loadLink();
     });
     window.addEventListener('hashchange', loadLink);
-    quality.addEventListener('change', () => play(player.currentTime, player.paused));
+    quality.addEventListener('change', () => {
+        feedback.textContent = '';
+        play(player.currentTime, player.paused);
+    });
     speed.addEventListener('change', () => { player.playbackRate = Number(speed.value); });
     tools.querySelectorAll('[data-skip]').forEach(button => {
         button.addEventListener('click', () => {

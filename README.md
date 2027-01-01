@@ -137,19 +137,27 @@ links you would send directly. This keeps the source out of the initial
 page request. The address contains no temporary player ID or server cookies.
 The original link must still work when the recipient opens it.
 
-Media Roller relays playback to
-your browser without creating a library file or queue job. Use the native
-player for playback, seeking and fullscreen. Skip 10 seconds in either
-direction, change speed, or switch between playable qualities. Some phones
-require a tap on Play. **Download** starts a separate download using the
-main form's preset and quality.
+Use **Quality** under the video to change resolution while you watch.
+Switching keeps your position and playback speed. The picker shows the
+current quality even if only one stream is available. The initial choice
+uses the main form's quality preference. **Download** still uses the preset
+and quality from the main form.
+
+Watch streams through Media Roller without creating a library file or queue
+job. You can seek, skip 10 seconds in either direction and use fullscreen.
+Some phones require a tap on Play.
 
 Watch supports browser-compatible MP4 and WebM files and, in browsers with
 native HLS support such as Safari, simple unencrypted on-demand HLS streams.
-Seeking depends on the source. Live video, DRM, separate video and audio
-tracks that need merging, and sources requiring cookies on the media
-requests are unsupported. Download an allowed copy if the video needs
-conversion. No background transcoding runs during playback.
+For sources such as YouTube that offer higher resolutions with separate
+audio, compatible browsers can play indexed, fragmented MP4 video (H.264
+or AV1) with AAC audio. The player requests short ranges of each track and
+synchronizes them locally. This mode disables remote playback and falls
+back to a combined stream when available if a quality fails to play.
+No background transcoding runs during playback.
+
+Available qualities and seeking depend on the source and browser. Live video,
+DRM and media requests requiring cookies are unsupported.
 
 Link lookup uses the server's normal cookies and proxy settings. The relay
 uses temporary in-memory references and does not forward browser cookies.
