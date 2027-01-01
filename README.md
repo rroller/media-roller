@@ -125,6 +125,30 @@ default source selection.
 Use this with Auto, Original, iPhone or Messaging. MP3, GIF, Data saver
 and manual format overrides have their own selection rules.
 
+## Watch without saving
+
+Paste one video link and choose **Watch**. Media Roller relays playback to
+your browser without creating a library file or queue job. Use the native
+player for playback, seeking and fullscreen. Skip 10 seconds in either
+direction, change speed, or switch between playable qualities. Some phones
+require a tap on Play. **Download** starts a separate download using the
+main form's preset and quality.
+
+Watch supports browser-compatible MP4 and WebM files and, in browsers with
+native HLS support such as Safari, simple unencrypted on-demand HLS streams.
+Seeking depends on the source. Live video, DRM, separate video and audio
+tracks that need merging, and sources requiring cookies on the media
+requests are unsupported. Download an allowed copy if the video needs
+conversion. No background transcoding runs during playback.
+
+Link lookup uses the server's normal cookies and proxy settings. The relay
+uses temporary in-memory references and does not forward browser cookies.
+Direct relay connections exclude private network addresses. If you set
+`MR_PROXY`, enforce network restrictions at the proxy as it resolves
+hostnames. Closing the player cancels the stream. Sessions expire after
+four hours, and source links can expire sooner. Reopen Watch to refresh.
+Up to 32 sessions and 12 simultaneous relay requests are supported.
+
 ## Batch downloads
 
 Select **Batch** or paste multiple lines in the URL field. Enter up to 20
